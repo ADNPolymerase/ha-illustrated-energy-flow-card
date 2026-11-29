@@ -54,7 +54,7 @@ const IE_SCALE_MAX = 1.3;
 const IE_SCALE_DEFAULT = 1;
 const IE_SOLAR_VIEWS = ["panel", "string", "total"];
 const IE_MAX_STRINGS = 6;
-const IE_MAX_CONSUMERS = 30;
+const IE_MAX_CONSUMERS = 60;
 // HA Appliance Card types whose drawing follows an on/off state.
 const IE_ONOFF_TYPES = ["drying_rack", "camera"];
 // A consumer drawing more than this is on (W).
@@ -2316,6 +2316,22 @@ function ieFromForm(d, prev) {
     else {
       tops.push(old);
       topAt.set(i + 1, old);
+    }
+  }
+  // Consumers past the editor's last one (written in YAML) are kept as
+  // they are, unless the count was lowered.
+  if (nCons === IE_MAX_CONSUMERS) {
+    for (let i = nCons; i < oldFlat.length; i++) {
+      const it = oldFlat[i].item;
+      if (!it || typeof it !== "object") continue;
+      const copy = { ...it };
+      delete copy.children;
+      const parent = oldFlat[i].fed ? topAt.get(oldFlat[i].fed) : null;
+      if (parent) (parent.children = parent.children || []).push(copy);
+      else {
+        tops.push(copy);
+        topAt.set(i + 1, copy);
+      }
     }
   }
   set(out, "consumers", tops);

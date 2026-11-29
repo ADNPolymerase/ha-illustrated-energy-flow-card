@@ -200,6 +200,22 @@ function ieFromForm(d, prev) {
       topAt.set(i + 1, old);
     }
   }
+  // Consumers past the editor's last one (written in YAML) are kept as
+  // they are, unless the count was lowered.
+  if (nCons === IE_MAX_CONSUMERS) {
+    for (let i = nCons; i < oldFlat.length; i++) {
+      const it = oldFlat[i].item;
+      if (!it || typeof it !== "object") continue;
+      const copy = { ...it };
+      delete copy.children;
+      const parent = oldFlat[i].fed ? topAt.get(oldFlat[i].fed) : null;
+      if (parent) (parent.children = parent.children || []).push(copy);
+      else {
+        tops.push(copy);
+        topAt.set(i + 1, copy);
+      }
+    }
+  }
   set(out, "consumers", tops);
   return out;
 }

@@ -429,6 +429,22 @@ const draw = (config, states = base, lang = "en") => {
   const five = { solar: { strings: Array.from({ length: 5 }, (_, i) => ({ name: `S${i}`, panels: [`sensor.x${i}`] })) } };
   check("strings past the form are kept", Editor.fromForm(Editor.toForm(five), five).solar.strings.length, 5);
 
+  // HACF #250: 43 consumers, the editor showed 30 and dropped the rest.
+  const many = (n) => ({ consumers: Array.from({ length: n }, (_, i) => ({ entity: `sensor.c${i}`, name: `C${i}` })) });
+  const m43 = many(43);
+  const l43 = Editor.fromForm({ ...Editor.toForm(m43), consumers_layout: "columns" }, m43);
+  check("43 consumers kept when the layout changes", l43.consumers.length + "/" + l43.consumers_layout, "43/columns");
+  check("the 33rd consumer keeps its name", l43.consumers[32].name, "C32");
+  const m70 = many(70);
+  m70.consumers[10].children = [{ entity: "sensor.k1" }];
+  m70.consumers[65].children = [{ entity: "sensor.k2" }];
+  const b70 = Editor.fromForm(Editor.toForm(m70), m70);
+  check("consumers past the editor are kept", b70.consumers.length, 70);
+  check("a fed consumer in the form keeps its child", (b70.consumers[10].children || []).length, 1);
+  check("a consumer past the editor keeps its child", (b70.consumers[65].children || [])[0].entity, "sensor.k2");
+  const low = Editor.toForm(m43); low.consumers_count = 2;
+  check("a lowered count still drops the rest", Editor.fromForm(low, m43).consumers.length, 2);
+
   const f = Editor.toForm(cfg);
   f.s1_panels = ["sensor.p1", "sensor.p2"];
   const cut = Editor.fromForm(f, cfg);
@@ -545,12 +561,12 @@ const draw = (config, states = base, lang = "en") => {
   check("editor: threshold read back", Editor.toForm({ consumers_hide_below: 8 }).consumers_hide_below, 8);
 }
 
-// ── Full section width, thirty consumers, type hint without Appliance Card ──
+// ── Full section width, sixty consumers, type hint without Appliance Card ──
 {
   check("grid: the card takes the section's whole width", new Card().getGridOptions().columns, "full");
-  const thirty = Array.from({ length: 30 }, (_, i) => ({ entity: `sensor.c${i}` }));
-  check("editor: thirty consumers kept", Editor.toForm({ consumers: thirty }).consumers_count, 30);
-  check("editor: past thirty capped", Editor.toForm({ consumers: [...thirty, { entity: "sensor.x" }] }).consumers_count, 30);
+  const sixty = Array.from({ length: 60 }, (_, i) => ({ entity: `sensor.c${i}` }));
+  check("editor: sixty consumers kept", Editor.toForm({ consumers: sixty }).consumers_count, 60);
+  check("editor: past sixty capped", Editor.toForm({ consumers: [...sixty, { entity: "sensor.x" }] }).consumers_count, 60);
   const flat = (sc) => JSON.stringify(sc);
   const hasAc = !!(globalThis.customElements && customElements.get("ha-appliance-card"));
   const d = Editor.toForm({ consumers: [{ entity: "sensor.a", type: "network" }, { entity: "sensor.b", type: "ev_charger" }] });

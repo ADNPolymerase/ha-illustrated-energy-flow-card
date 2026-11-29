@@ -51,7 +51,7 @@ const IE_SCALE_MAX = 1.3;
 const IE_SCALE_DEFAULT = 1;
 const IE_SOLAR_VIEWS = ["panel", "string", "total"];
 const IE_MAX_STRINGS = 6;
-const IE_MAX_CONSUMERS = 30;
+const IE_MAX_CONSUMERS = 60;
 // HA Appliance Card types whose drawing follows an on/off state.
 const IE_ONOFF_TYPES = ["drying_rack", "camera"];
 // A consumer drawing more than this is on (W).
