@@ -21,6 +21,8 @@ const IE_LIGHT_HALF = 52;
 const IE_LIGHT_RIGHT = 148;
 const IE_LIGHT_EXTRA = 80;
 const IE_LIGHT_AUTO_MAX = 8;
+// Past this many consumers, their flows share one line.
+const IE_TRUNK_FROM = 4;
 
 let IE_DRAW = null;
 function ieDrawings() {
@@ -162,6 +164,10 @@ function ieLayout(model, cfg) {
     });
   }
 
+  // With many consumers, one line runs down beside them and branches off to
+  // each, rather than as many lines side by side.
+  if (!L.trunkX && model.consumers.length > IE_TRUNK_FROM) L.trunkX = rightX - 75;
+
   // How far a consumer's drawing reaches: its left edge, its bottom.
   const cBottom = light ? 30 : cmode === "compact" ? 82 : 112;
   L.consumerHalf = light ? IE_LIGHT_HALF : cmode === "compact" ? 40 : 54;
@@ -175,6 +181,81 @@ function ieLayout(model, cfg) {
   }
   L.height = Math.ceil(Math.max(...bottoms) + 6);
   return L;
+}
+
+// The flows of many consumers as one line: from the house across to the
+// trunk, up and down it, then a branch to each consumer; to the second column
+// under the first one's drawings, to a row along the lane above it and down
+// into each drawing. What consumers share is drawn once, with the sum of
+// their powers, so the arrowheads never pile up on it.
+function ieSharedFlows(L, loads) {
+  const tx = L.trunkX, half = L.consumerHalf || 54, o = { x: L.house.right + 3, y: L.house.by - 30 };
+  const out = [];
+  const works = (k) => k.w !== null && k.w !== undefined && Math.abs(k.w) >= 1;
+  const sum = (list) => list.reduce((a, k) => a + (works(k) ? Math.abs(k.w) : 0), 0);
+  const add = (spec, list) => out.push({ spec, w: sum(list), idle: list.every((k) => k.idle) });
+  // A line shared by a list ordered from the house on: it carries the flow to
+  // the last one at work, and is only a track beyond it.
+  const shared = (list, pathTo) => {
+    let last = -1;
+    list.forEach((k, i) => { if (works(k)) last = i; });
+    if (last < list.length - 1) out.push({ spec: pathTo(list[list.length - 1]), w: 0, idle: true });
+    if (last >= 0) add(pathTo(list[last]), list.slice(0, last + 1));
+  };
+
+  // Where each consumer, or each row of them, leaves the trunk.
+  const exits = [];
+  L.consumers.forEach((p, i) => {
+    const k = { ...loads[i], p };
+    if (p.row) {
+      const ext = L.light ? 27 : 54, y = p.y - ext - 12;
+      let e = exits.find((q) => q.row && q.y === y);
+      if (!e) exits.push(e = { y, row: true, dir: -1, end: p.y - ext - 2, list: [] });
+      e.list.push({ ...k, cx: L.light ? p.x - 20 : p.x });
+    } else exits.push({ y: p.col && !L.light ? p.y + 19 : p.y, dir: 1, list: [k] });
+  });
+  for (const e of exits) {
+    e.side = Math.abs(e.y - o.y) < 28 ? 0 : Math.sign(e.y - o.y);
+    e.w = sum(e.list);
+    e.idle = e.list.every((k) => k.idle);
+  }
+
+  const stem = ieLine(o.x, o.y, tx - 14, o.y);
+  const sides = [-1, 0, 1].map((s) => exits.filter((e) => e.side === s).sort((a, b) => s * (a.y - b.y))).filter((l) => l.length);
+  // One way only: the arrowheads run on from the house round the corner.
+  const oneWay = sides.length === 1 && sides[0][0].side !== 0;
+  if (!oneWay && exits.length) add(stem, exits);
+  for (const list of sides) {
+    const s = list[0].side;
+    if (!s) continue;
+    shared(list, (e) => {
+      const segs = oneWay ? [stem] : [];
+      segs.push(ieCubic(tx - 14, o.y, tx - 4, o.y, tx, o.y + 4 * s, tx, o.y + 14 * s));
+      if (Math.abs(e.y - o.y) > 29) segs.push(ieLine(tx, o.y + 14 * s, tx, e.y - 14 * s));
+      return ieChain(...segs);
+    });
+  }
+
+  for (const e of exits) {
+    const { y, dir, side: s } = e, x1 = tx + 14 * dir;
+    const turn = s
+      ? ieCubic(tx, y - 14 * s, tx, y - 4 * s, tx + 4 * dir, y, x1, y)
+      : ieCubic(tx - 14, o.y, tx, o.y, tx, y, x1, y);
+    if (e.row) {
+      const drop = (cx) => ieCubic(cx + 12, y, cx + 3, y, cx, y + 3, cx, e.end);
+      const list = e.list.sort((a, b) => b.cx - a.cx);
+      const lastOn = list.reduce((a, k) => (works(k) ? k : a), null);
+      shared(list, (k) => ieChain(turn, ieLine(x1, y, k.cx + 12, y), drop(k.cx)));
+      for (const k of list) if (k !== lastOn) add(drop(k.cx), [k]);
+      continue;
+    }
+    const k = e.list[0], bx = k.p.x - half;
+    if (y !== k.p.y) {
+      const x0 = k.p.x - IE_COL2_W;
+      add(ieChain(turn, ieLine(x1, y, x0 + 62, y), ieCubic(x0 + 62, y, x0 + 80, y, bx - 14, k.p.y, bx, k.p.y)), [k]);
+    } else add(ieChain(turn, ieLine(x1, y, bx, y)), [k]);
+  }
+  return out;
 }
 
 class IllustratedEnergyFlowCard extends HTMLElement {
@@ -504,39 +585,18 @@ class IllustratedEnergyFlowCard extends HTMLElement {
       if (m.bat !== null && Math.abs(m.bat) >= 1) svg += lbl((a.x + b.x) / 2, (a.y + b.y) / 2 + 16, `${t(m.bat > 0 ? "discharging" : "charging")} ${fmt(m.bat)}`);
     }
     const half = L.consumerHalf || 54;
+    if (L.trunkX) {
+      for (const g of ieSharedFlows(L, m.consumers.map((cm) => ({ w: cm.w, idle: !(cm.w !== null && cm.w > ieOnW(cm.type)) })))) {
+        svg += `<g${dimOn && g.idle ? ' class="dim"' : ""}>${ieFlow(g.spec, g.w, IE_COLORS.load, rated, { ...fo, min: 1 })}</g>`;
+      }
+    }
     L.consumers.forEach((p, i) => {
       const cm = m.consumers[i];
       const n = L.consumers.length;
       const a = { x: L.house.right + 3, y: L.house.by - 30 + (n > 1 ? (i - (n - 1) / 2) * Math.min(9, 30 / (n - 1)) : 0) }, b = { x: p.x - half, y: p.y };
       let spec;
-      if (L.wrap && L.trunkX) {
-        // One line: from the house across to the trunk, up or down it, then
-        // off to the consumer; to the second column under the first one's
-        // drawings, to a row along the lane above it and down into the drawing.
-        const tx = L.trunkX, o = { x: L.house.right + 3, y: L.house.by - 30 };
-        const along = (y, dir) => {
-          const s = Math.sign(y - o.y) || 1;
-          if (Math.abs(y - o.y) < 28) return [ieCubic(o.x, o.y, tx, o.y, tx, y, tx + 14 * dir, y)];
-          return [
-            ieLine(o.x, o.y, tx - 14, o.y),
-            ieCubic(tx - 14, o.y, tx - 4, o.y, tx, o.y + 4 * s, tx, o.y + 14 * s),
-            ieLine(tx, o.y + 14 * s, tx, y - 14 * s),
-            ieCubic(tx, y - 14 * s, tx, y - 4 * s, tx + 4 * dir, y, tx + 14 * dir, y),
-          ];
-        };
-        if (p.row) {
-          const ext = L.light ? 27 : 54, cx = L.light ? p.x - 20 : p.x, lane = p.y - ext - 12, end = p.y - ext - 2;
-          spec = ieChain(...along(lane, -1), ieLine(tx - 14, lane, cx + 12, lane), ieCubic(cx + 12, lane, cx + 3, lane, cx, lane + 3, cx, end));
-        } else {
-          const gy = p.col && !L.light ? p.y + 19 : p.y;
-          const segs = along(gy, 1);
-          if (gy !== p.y) {
-            const x0 = p.x - IE_COL2_W;
-            segs.push(ieLine(tx + 14, gy, x0 + 62, gy), ieCubic(x0 + 62, gy, x0 + 80, gy, b.x - 14, b.y, b.x, b.y));
-          } else segs.push(ieLine(tx + 14, gy, b.x, b.y));
-          spec = ieChain(...segs);
-        }
-      } else if (p.col) {
+      if (L.trunkX) spec = null; // drawn by the shared line above
+      else if (p.col) {
         // Into the second column: under the first column's drawing above,
         // across, then up to the consumer.
         // Light drawings leave a free band level with the second column's own.
@@ -546,7 +606,7 @@ class IllustratedEnergyFlowCard extends HTMLElement {
           : ieChain(ieCubic(a.x, a.y, a.x + 46, a.y, x0 - 116, gy, x0 - 70, gy), ieLine(x0 - 70, gy, x0 + 62, gy), ieCubic(x0 + 62, gy, x0 + 80, gy, b.x - 14, b.y, b.x, b.y));
       } else spec = ieCubic(a.x, a.y, a.x + 46, a.y, b.x - 46, b.y, b.x, b.y);
       const idle = !(cm.w !== null && cm.w > ieOnW(cm.type));
-      svg += `<g${dimOn && idle ? ' class="dim"' : ""}>${ieFlow(spec, cm.w, IE_COLORS.load, rated, fo)}</g>`;
+      if (spec) svg += `<g${dimOn && idle ? ' class="dim"' : ""}>${ieFlow(spec, cm.w, IE_COLORS.load, rated, fo)}</g>`;
       p.children.forEach((q, j) => {
         const ch = cm.children[j];
         const ca = { x: p.x + (L.consumerRight || half - 2), y: p.y }, cb = { x: q.x - half, y: q.y };

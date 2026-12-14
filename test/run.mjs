@@ -665,7 +665,7 @@ const draw = (config, states = base, lang = "en") => {
   contains("wrap: a row consumer fed from above", h, `${f(r0.x)} ${f(r0.y - 56)}`);
   const o = { x: wr.house.right + 3, y: wr.house.by - 30 };
   const starts = (h.match(/path="M [^ ]+ [^ ]+/g) || []).filter((m) => m.startsWith(`path="M ${f(o.x)} ${f(o.y)}`));
-  check("wrap: every consumer flow leaves the house at one point", starts.length >= 11, true);
+  check("wrap: one line leaves the house for every consumer", new Set(starts).size, 1);
   contains("wrap: the line runs down the trunk", h, `${f(wr.trunkX)} ${f(o.y + 14)}`);
   const up = wr.consumers.find((p) => !p.row && p.y < o.y - 28);
   if (up) contains("wrap: the trunk goes up to a higher consumer", h, `${f(wr.trunkX)} ${f(o.y - 14)}`);
@@ -769,6 +769,58 @@ const draw = (config, states = base, lang = "en") => {
   check("camera: the real states still given between redraws", r.el.hass.states["sensor.other"] && r.el.hass.states["sensor.other"].state, "1");
   check("a plain drawing gets the real hass between redraws", card._ac.get("c1") ? card._ac.get("c1").el.hass === card._hass : true, true);
   check("camera: offered in the editor", JSON.stringify(Editor.schema(hassOf(base), "fr", Editor.toForm({ consumers: [{ entity: "sensor.cam", type: "camera" }] }))).includes('"label":"Caméra de surveillance"'), true);
+}
+
+// ── A lamp and a Christmas tree, lit from a watt or two ─────────────────────
+{
+  const card = new Card();
+  const cfg = { consumers: [{ entity: "sensor.lamp", type: "lamp" }, { entity: "sensor.tree", type: "christmas_tree" }, { entity: "sensor.l2", type: "lamp", appliance: { state_entity: "light.l2" } }] };
+  card.setConfig(cfg);
+  const at = (w) => { card.hass = hassOf({ ...base, "sensor.lamp": S(w), "sensor.tree": S(w), "sensor.l2": S(w) }); };
+  at(129);
+  const r = card._ac.get("c0"), id = r.el.cfg.state_entity;
+  check("lamp: lit at 129 W, not handed the watts", r.el.hass.states[id] && r.el.hass.states[id].state, "on");
+  check("lamp: its own light entity is kept", card._ac.get("c2").el.cfg.state_entity, "light.l2");
+  check("christmas tree: drawn from its power", card._ac.get("c1").el.cfg.appliance_type + " " + card._ac.get("c1").el.cfg.state_entity, "christmas_tree sensor.tree");
+  at(3);
+  check("lamp: lit at 3 W", r.el.hass.states[id].state, "on");
+  check("lamp, tree: not dimmed at 3 W", /node dim/.test(card._wrap.innerHTML), false);
+  at(0.6);
+  check("lamp: off on standby", r.el.hass.states[id].state, "off");
+  const form = JSON.stringify(Editor.schema(hassOf(base), "fr", Editor.toForm(cfg)));
+  check("christmas tree, vacuum: offered in the editor", form.includes('"label":"Sapin de Noël"') && form.includes('"label":"Aspirateur traîneau"'), true);
+}
+
+// ── Many consumers: one line, not as many side by side ─────────────────────
+{
+  const O = (L) => `${Math.round((L.house.right + 3) * 10) / 10} ${Math.round((L.house.by - 30) * 10) / 10}`;
+  const run = (n, w, extra) => {
+    const st = { "sensor.grid": S(900) };
+    for (let i = 0; i < n; i++) st[`sensor.m${i}`] = S(w(i));
+    const c = { grid: { power_entity: "sensor.grid" }, animate: false, ...extra, consumers: Array.from({ length: n }, (_, i) => ({ entity: `sensor.m${i}` })) };
+    const k = new Card(); k.setConfig(c); k.hass = hassOf(st);
+    const L = Card.computeLayout(Card.computeModel(hassOf(st), c), c);
+    const h = k._wrap.innerHTML;
+    const at = [...h.matchAll(/ie-chev"[^>]*translate\(([-\d.]+) ([-\d.]+)\)/g)].map((m) => [+m[1], +m[2]]);
+    let near = Infinity;
+    const trunk = at.filter((q) => Math.abs(q[0] - L.trunkX) < 1).sort((a, b) => a[1] - b[1]);
+    trunk.forEach((q, i) => { if (i) near = Math.min(near, q[1] - trunk[i - 1][1]); });
+    return { L, h, trunk, near, tracks: h.split(`class="ie-track" d="M ${O(L)}`).length - 1 };
+  };
+  for (const [name, extra, n] of [["wrap", { consumers_layout: "wrap" }, 14], ["columns", { consumers_layout: "columns" }, 8], ["column", { consumers_layout: "column" }, 6], ["compact", { consumers_layout: "compact" }, 6], ["light", { style: "light" }, 7]]) {
+    const r = run(n, () => 60, extra);
+    check(`shared line, ${name}: leaves the house once`, r.tracks, 1);
+    check(`shared line, ${name}: arrowheads on the trunk`, r.trunk.length > 2, true);
+    check(`shared line, ${name}: they never pile up`, r.near > 12, true);
+  }
+  const four = run(4, () => 60, { consumers_layout: "column" });
+  check("four consumers: a line each, as before", !four.L.trunkX && !four.h.includes("NaN"), true);
+  const top = run(8, (i) => (i === 3 ? 60 : 0), { consumers_layout: "columns" });
+  const low = Math.max(...top.trunk.map((q) => q[1]));
+  check("shared line: no arrowhead past the last consumer at work", low < top.L.consumers[3].y + 19, true);
+  const none = run(14, () => 0, { consumers_layout: "wrap" });
+  check("shared line: still when nothing works", none.trunk.length, 0);
+  check("shared line: no broken number", /NaN|undefined/.test(none.h + top.h), false);
 }
 
 report();

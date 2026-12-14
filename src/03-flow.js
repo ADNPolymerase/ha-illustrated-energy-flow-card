@@ -72,7 +72,7 @@ function ieFlow(spec, watts, color, ceiling, opts) {
     return s + `<path class="ie-dash" d="${spec.d}" stroke="${color}">${o.animate ? `<animate attributeName="stroke-dashoffset" from="0" to="-16" dur="${dur}s" repeatCount="indefinite"/>` : ""}</path>`;
   }
   const gap = o.gap || 26;
-  const n = Math.max(2, Math.round(spec.len / gap));
+  const n = Math.max(o.min || 2, Math.round(spec.len / gap));
   const dur = Math.max(0.5, spec.len / speed);
   for (let i = 0; i < n; i++) {
     if (o.animate) {

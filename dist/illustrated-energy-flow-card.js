@@ -6,7 +6,7 @@
 // panel, string by string or as a total.
 // https://github.com/ADNPolymerase/ha-illustrated-energy-flow-card
 
-const IE_VERSION = "0.7.3";
+const IE_VERSION = "0.8.0";
 const IE_TAG = "illustrated-energy-flow-card";
 const IE_EDITOR_TAG = "illustrated-energy-flow-card-editor";
 
@@ -38,7 +38,7 @@ const IE_LANGS = ["en", "fr", "de", "es", "it", "nl"];
 // works when that card is installed (it draws them); without it, the first
 // four are drawn here and every other one as a smart plug.
 const IE_BUILTIN_TYPES = ["generic", "ev_charger", "heat_pump", "water_heater"];
-const IE_CONSUMER_TYPES = [...IE_BUILTIN_TYPES, "printer", "washer", "dryer", "dishwasher", "fridge", "oven", "cooktop", "microwave", "kettle", "coffee", "printer_3d", "filament_dryer", "drying_rack", "screen", "network", "ups", "air_conditioner", "space_heater", "dehumidifier", "pool_pump", "spa", "robot", "lamp", "camera"];
+const IE_CONSUMER_TYPES = [...IE_BUILTIN_TYPES, "printer", "washer", "dryer", "dishwasher", "fridge", "oven", "cooktop", "microwave", "kettle", "coffee", "printer_3d", "filament_dryer", "drying_rack", "screen", "network", "ups", "air_conditioner", "space_heater", "dehumidifier", "pool_pump", "spa", "robot", "canister_vacuum", "lamp", "christmas_tree", "camera"];
 // Drawn by HA Printer Card (ADNPolymerase/ha-printer-card) when installed.
 const IE_PRINTER_TYPE = "printer";
 // Power above which a printer drawn from its plug alone is printing (W).
@@ -56,11 +56,12 @@ const IE_SOLAR_VIEWS = ["panel", "string", "total"];
 const IE_MAX_STRINGS = 6;
 const IE_MAX_CONSUMERS = 60;
 // HA Appliance Card types whose drawing follows an on/off state.
-const IE_ONOFF_TYPES = ["drying_rack", "camera"];
+const IE_ONOFF_TYPES = ["drying_rack", "camera", "lamp"];
 // A consumer drawing more than this is on (W).
 const IE_ON_W = 5;
-// A camera runs on a few watts: it is on from this (W).
-const IE_ON_W_TYPE = { camera: 0.5 };
+// A camera, a LED bulb or a string of lights runs on a few watts: it is on
+// from this (W).
+const IE_ON_W_TYPE = { camera: 0.5, lamp: 1, christmas_tree: 2 };
 const ieOnW = (type) => IE_ON_W_TYPE[type] !== undefined ? IE_ON_W_TYPE[type] : IE_ON_W;
 const IE_HIDE_HOLD = 120000;
 // The box a HA Appliance Card drawing sits in.
@@ -99,7 +100,7 @@ const IE_I18N = {
     e_battery_soc: "State of charge (%)", e_battery_reserve: "Reserve (%)",
     e_home: "Home", e_home_power: "Home power (optional, computed otherwise)",
     e_consumer: "Consumer {n}", e_entity: "Power sensor", e_type: "Drawing",
-    printer: "Printer", filament_dryer: "Filament dryer", drying_rack: "Wall drying rack", e_type_nopc: "Type (drawn as a plug: install HA Printer Card)", washer: "Washing machine", dryer: "Dryer", dishwasher: "Dishwasher", fridge: "Fridge", oven: "Oven", cooktop: "Cooktop", microwave: "Microwave", kettle: "Kettle", coffee: "Coffee machine", printer_3d: "3D printer", screen: "Screen", network: "Network", ups: "UPS", air_conditioner: "Air conditioner", space_heater: "Heater", dehumidifier: "Dehumidifier", pool_pump: "Pool pump", spa: "Spa", robot: "Robot", lamp: "Lamp", camera: "Security camera", e_strings_count: "Number of strings", e_consumers: "Consumers", e_consumers_count: "Number of consumers", e_fed_by: "Fed by", e_position: "Position", e_none: "The home", e_pylon: "Draw the grid pylon", e_coupling: "Battery connected to", e_coupling_home: "The home (AC)", e_coupling_inverter: "The inverter (DC, hybrid)", e_appliance: "HA Appliance Card options (YAML)", e_layout: "Layout", e_layout_auto: "Automatic", e_layout_column: "One column", e_layout_columns: "Two columns", e_layout_compact: "Compact", e_layout_wrap: "Fill the empty space",
+    printer: "Printer", filament_dryer: "Filament dryer", drying_rack: "Wall drying rack", e_type_nopc: "Type (drawn as a plug: install HA Printer Card)", washer: "Washing machine", dryer: "Dryer", dishwasher: "Dishwasher", fridge: "Fridge", oven: "Oven", cooktop: "Cooktop", microwave: "Microwave", kettle: "Kettle", coffee: "Coffee machine", printer_3d: "3D printer", screen: "Screen", network: "Network", ups: "UPS", air_conditioner: "Air conditioner", space_heater: "Heater", dehumidifier: "Dehumidifier", pool_pump: "Pool pump", spa: "Spa", robot: "Robot", lamp: "Lamp", canister_vacuum: "Canister vacuum", christmas_tree: "Christmas tree", camera: "Security camera", e_strings_count: "Number of strings", e_consumers: "Consumers", e_consumers_count: "Number of consumers", e_fed_by: "Fed by", e_position: "Position", e_none: "The home", e_pylon: "Draw the grid pylon", e_coupling: "Battery connected to", e_coupling_home: "The home (AC)", e_coupling_inverter: "The inverter (DC, hybrid)", e_appliance: "HA Appliance Card options (YAML)", e_layout: "Layout", e_layout_auto: "Automatic", e_layout_column: "One column", e_layout_columns: "Two columns", e_layout_compact: "Compact", e_layout_wrap: "Fill the empty space",
     e_panel_device: "Electronics under each panel", e_pd_none: "None", e_pd_micro: "Microinverters (no central inverter)", e_pd_optim: "Optimisers (with the inverter)", e_pd_micro_string: "One microinverter per string (2 or 4 panels)", e_battery_reserve_entity: "Reserve from an entity (replaces the value)", e_hide_below: "Hide consumers below (W, empty = show all)", e_type_noac: "Type (drawn as a plug: install HA Appliance Card)", e_style: "Style", e_style_drawn: "Drawn", e_style_light: "Light (small drawings)", e_max_scale: "Maximum zoom",
     auto: "Automatic",
   },
@@ -125,7 +126,7 @@ const IE_I18N = {
     e_battery_soc: "Niveau de charge (%)", e_battery_reserve: "Réserve (%)",
     e_home: "Maison", e_home_power: "Puissance de la maison (facultatif, calculée sinon)",
     e_consumer: "Consommateur {n}", e_entity: "Capteur de puissance", e_type: "Dessin",
-    printer: "Imprimante", filament_dryer: "Sécheur de filament", drying_rack: "Séchoir mural", e_type_nopc: "Type (dessiné en prise : installez HA Printer Card)", washer: "Lave-linge", dryer: "Sèche-linge", dishwasher: "Lave-vaisselle", fridge: "Réfrigérateur", oven: "Four", cooktop: "Plaque de cuisson", microwave: "Micro-ondes", kettle: "Bouilloire", coffee: "Machine à café", printer_3d: "Imprimante 3D", screen: "Écran", network: "Réseau informatique", ups: "Onduleur de secours", air_conditioner: "Climatiseur", space_heater: "Radiateur", dehumidifier: "Déshumidificateur", pool_pump: "Pompe de piscine", spa: "Spa", robot: "Robot", lamp: "Lampe", camera: "Caméra de surveillance", e_strings_count: "Nombre de strings", e_consumers: "Consommateurs", e_consumers_count: "Nombre de consommateurs", e_fed_by: "Alimenté par", e_position: "Position", e_none: "La maison", e_pylon: "Dessiner le pylône du réseau", e_coupling: "Batterie reliée à", e_coupling_home: "La maison (AC)", e_coupling_inverter: "L'onduleur (DC, hybride)", e_appliance: "Options HA Appliance Card (YAML)", e_layout: "Disposition", e_layout_auto: "Automatique", e_layout_column: "Une colonne", e_layout_columns: "Deux colonnes", e_layout_compact: "Compacte", e_layout_wrap: "Remplir le vide",
+    printer: "Imprimante", filament_dryer: "Sécheur de filament", drying_rack: "Séchoir mural", e_type_nopc: "Type (dessiné en prise : installez HA Printer Card)", washer: "Lave-linge", dryer: "Sèche-linge", dishwasher: "Lave-vaisselle", fridge: "Réfrigérateur", oven: "Four", cooktop: "Plaque de cuisson", microwave: "Micro-ondes", kettle: "Bouilloire", coffee: "Machine à café", printer_3d: "Imprimante 3D", screen: "Écran", network: "Réseau informatique", ups: "Onduleur de secours", air_conditioner: "Climatiseur", space_heater: "Radiateur", dehumidifier: "Déshumidificateur", pool_pump: "Pompe de piscine", spa: "Spa", robot: "Robot", lamp: "Lampe", canister_vacuum: "Aspirateur traîneau", christmas_tree: "Sapin de Noël", camera: "Caméra de surveillance", e_strings_count: "Nombre de strings", e_consumers: "Consommateurs", e_consumers_count: "Nombre de consommateurs", e_fed_by: "Alimenté par", e_position: "Position", e_none: "La maison", e_pylon: "Dessiner le pylône du réseau", e_coupling: "Batterie reliée à", e_coupling_home: "La maison (AC)", e_coupling_inverter: "L'onduleur (DC, hybride)", e_appliance: "Options HA Appliance Card (YAML)", e_layout: "Disposition", e_layout_auto: "Automatique", e_layout_column: "Une colonne", e_layout_columns: "Deux colonnes", e_layout_compact: "Compacte", e_layout_wrap: "Remplir le vide",
     e_panel_device: "Électronique sous chaque panneau", e_pd_none: "Aucune", e_pd_micro: "Micro-onduleurs (pas d'onduleur central)", e_pd_optim: "Optimiseurs (avec l'onduleur)", e_pd_micro_string: "Un micro-onduleur par string (2 ou 4 panneaux)", e_battery_reserve_entity: "Réserve lue sur une entité (remplace la valeur)", e_hide_below: "Masquer les consommateurs sous (W, vide = tous)", e_type_noac: "Type (dessiné en prise : installez HA Appliance Card)", e_style: "Style", e_style_drawn: "Dessiné", e_style_light: "Allégé (petits dessins)", e_max_scale: "Zoom maximal",
     auto: "Automatique",
   },
@@ -151,7 +152,7 @@ const IE_I18N = {
     e_battery_soc: "Ladezustand (%)", e_battery_reserve: "Reserve (%)",
     e_home: "Haus", e_home_power: "Hausverbrauch (optional, sonst berechnet)",
     e_consumer: "Verbraucher {n}", e_entity: "Leistungssensor", e_type: "Zeichnung",
-    printer: "Drucker", filament_dryer: "Filamenttrockner", drying_rack: "Wandwäscheständer", e_type_nopc: "Typ (als Steckdose gezeichnet: HA Printer Card installieren)", washer: "Waschmaschine", dryer: "Trockner", dishwasher: "Geschirrspüler", fridge: "Kühlschrank", oven: "Backofen", cooktop: "Kochfeld", microwave: "Mikrowelle", kettle: "Wasserkocher", coffee: "Kaffeemaschine", printer_3d: "3D-Drucker", screen: "Bildschirm", network: "Netzwerk", ups: "USV", air_conditioner: "Klimaanlage", space_heater: "Heizlüfter", dehumidifier: "Luftentfeuchter", pool_pump: "Poolpumpe", spa: "Whirlpool", robot: "Roboter", lamp: "Lampe", camera: "Überwachungskamera", e_strings_count: "Anzahl der Strings", e_consumers: "Verbraucher", e_consumers_count: "Anzahl der Verbraucher", e_fed_by: "Versorgt von", e_position: "Position", e_none: "Dem Haus", e_pylon: "Strommast zeichnen", e_coupling: "Batterie verbunden mit", e_coupling_home: "Dem Haus (AC)", e_coupling_inverter: "Dem Wechselrichter (DC, Hybrid)", e_appliance: "Optionen der HA Appliance Card (YAML)", e_layout: "Anordnung", e_layout_auto: "Automatisch", e_layout_column: "Eine Spalte", e_layout_columns: "Zwei Spalten", e_layout_compact: "Kompakt", e_layout_wrap: "Leere Fläche füllen",
+    printer: "Drucker", filament_dryer: "Filamenttrockner", drying_rack: "Wandwäscheständer", e_type_nopc: "Typ (als Steckdose gezeichnet: HA Printer Card installieren)", washer: "Waschmaschine", dryer: "Trockner", dishwasher: "Geschirrspüler", fridge: "Kühlschrank", oven: "Backofen", cooktop: "Kochfeld", microwave: "Mikrowelle", kettle: "Wasserkocher", coffee: "Kaffeemaschine", printer_3d: "3D-Drucker", screen: "Bildschirm", network: "Netzwerk", ups: "USV", air_conditioner: "Klimaanlage", space_heater: "Heizlüfter", dehumidifier: "Luftentfeuchter", pool_pump: "Poolpumpe", spa: "Whirlpool", robot: "Roboter", lamp: "Lampe", canister_vacuum: "Bodenstaubsauger", christmas_tree: "Weihnachtsbaum", camera: "Überwachungskamera", e_strings_count: "Anzahl der Strings", e_consumers: "Verbraucher", e_consumers_count: "Anzahl der Verbraucher", e_fed_by: "Versorgt von", e_position: "Position", e_none: "Dem Haus", e_pylon: "Strommast zeichnen", e_coupling: "Batterie verbunden mit", e_coupling_home: "Dem Haus (AC)", e_coupling_inverter: "Dem Wechselrichter (DC, Hybrid)", e_appliance: "Optionen der HA Appliance Card (YAML)", e_layout: "Anordnung", e_layout_auto: "Automatisch", e_layout_column: "Eine Spalte", e_layout_columns: "Zwei Spalten", e_layout_compact: "Kompakt", e_layout_wrap: "Leere Fläche füllen",
     e_panel_device: "Elektronik unter jedem Modul", e_pd_none: "Keine", e_pd_micro: "Mikrowechselrichter (ohne zentralen Wechselrichter)", e_pd_optim: "Optimierer (mit Wechselrichter)", e_pd_micro_string: "Ein Mikrowechselrichter pro String (2 oder 4 Module)", e_battery_reserve_entity: "Reserve aus einer Entität (ersetzt den Wert)", e_hide_below: "Verbraucher ausblenden unter (W, leer = alle)", e_type_noac: "Typ (als Steckdose gezeichnet: HA Appliance Card installieren)", e_style: "Stil", e_style_drawn: "Gezeichnet", e_style_light: "Schlicht (kleine Zeichnungen)", e_max_scale: "Maximaler Zoom",
     auto: "Automatisch",
   },
@@ -177,7 +178,7 @@ const IE_I18N = {
     e_battery_soc: "Nivel de carga (%)", e_battery_reserve: "Reserva (%)",
     e_home: "Casa", e_home_power: "Potencia de la casa (opcional, calculada si no)",
     e_consumer: "Consumidor {n}", e_entity: "Sensor de potencia", e_type: "Dibujo",
-    printer: "Impresora", filament_dryer: "Secador de filamento", drying_rack: "Tendedero de pared", e_type_nopc: "Tipo (dibujado como enchufe: instale HA Printer Card)", washer: "Lavadora", dryer: "Secadora", dishwasher: "Lavavajillas", fridge: "Frigorífico", oven: "Horno", cooktop: "Placa de cocina", microwave: "Microondas", kettle: "Hervidor", coffee: "Cafetera", printer_3d: "Impresora 3D", screen: "Pantalla", network: "Red informática", ups: "SAI", air_conditioner: "Aire acondicionado", space_heater: "Calefactor", dehumidifier: "Deshumidificador", pool_pump: "Bomba de piscina", spa: "Spa", robot: "Robot", lamp: "Lámpara", camera: "Cámara de vigilancia", e_strings_count: "Número de strings", e_consumers: "Consumidores", e_consumers_count: "Número de consumidores", e_fed_by: "Alimentado por", e_position: "Posición", e_none: "La casa", e_pylon: "Dibujar la torre eléctrica", e_coupling: "Batería conectada a", e_coupling_home: "La casa (CA)", e_coupling_inverter: "El inversor (CC, híbrido)", e_appliance: "Opciones de HA Appliance Card (YAML)", e_layout: "Disposición", e_layout_auto: "Automática", e_layout_column: "Una columna", e_layout_columns: "Dos columnas", e_layout_compact: "Compacta", e_layout_wrap: "Llenar el espacio vacío",
+    printer: "Impresora", filament_dryer: "Secador de filamento", drying_rack: "Tendedero de pared", e_type_nopc: "Tipo (dibujado como enchufe: instale HA Printer Card)", washer: "Lavadora", dryer: "Secadora", dishwasher: "Lavavajillas", fridge: "Frigorífico", oven: "Horno", cooktop: "Placa de cocina", microwave: "Microondas", kettle: "Hervidor", coffee: "Cafetera", printer_3d: "Impresora 3D", screen: "Pantalla", network: "Red informática", ups: "SAI", air_conditioner: "Aire acondicionado", space_heater: "Calefactor", dehumidifier: "Deshumidificador", pool_pump: "Bomba de piscina", spa: "Spa", robot: "Robot", lamp: "Lámpara", canister_vacuum: "Aspiradora de trineo", christmas_tree: "Árbol de Navidad", camera: "Cámara de vigilancia", e_strings_count: "Número de strings", e_consumers: "Consumidores", e_consumers_count: "Número de consumidores", e_fed_by: "Alimentado por", e_position: "Posición", e_none: "La casa", e_pylon: "Dibujar la torre eléctrica", e_coupling: "Batería conectada a", e_coupling_home: "La casa (CA)", e_coupling_inverter: "El inversor (CC, híbrido)", e_appliance: "Opciones de HA Appliance Card (YAML)", e_layout: "Disposición", e_layout_auto: "Automática", e_layout_column: "Una columna", e_layout_columns: "Dos columnas", e_layout_compact: "Compacta", e_layout_wrap: "Llenar el espacio vacío",
     e_panel_device: "Electrónica bajo cada panel", e_pd_none: "Ninguna", e_pd_micro: "Microinversores (sin inversor central)", e_pd_optim: "Optimizadores (con el inversor)", e_pd_micro_string: "Un microinversor por string (2 o 4 paneles)", e_battery_reserve_entity: "Reserva desde una entidad (sustituye el valor)", e_hide_below: "Ocultar consumidores por debajo de (W, vacío = todos)", e_type_noac: "Tipo (dibujado como enchufe: instale HA Appliance Card)", e_style: "Estilo", e_style_drawn: "Dibujado", e_style_light: "Ligero (dibujos pequeños)", e_max_scale: "Zoom máximo",
     auto: "Automático",
   },
@@ -203,7 +204,7 @@ const IE_I18N = {
     e_battery_soc: "Stato di carica (%)", e_battery_reserve: "Riserva (%)",
     e_home: "Casa", e_home_power: "Potenza della casa (facoltativa, altrimenti calcolata)",
     e_consumer: "Utenza {n}", e_entity: "Sensore di potenza", e_type: "Disegno",
-    printer: "Stampante", filament_dryer: "Essiccatore di filamento", drying_rack: "Stendibiancheria a muro", e_type_nopc: "Tipo (disegnato come presa: installa HA Printer Card)", washer: "Lavatrice", dryer: "Asciugatrice", dishwasher: "Lavastoviglie", fridge: "Frigorifero", oven: "Forno", cooktop: "Piano cottura", microwave: "Microonde", kettle: "Bollitore", coffee: "Macchina da caffè", printer_3d: "Stampante 3D", screen: "Schermo", network: "Rete informatica", ups: "UPS", air_conditioner: "Condizionatore", space_heater: "Stufetta", dehumidifier: "Deumidificatore", pool_pump: "Pompa della piscina", spa: "Spa", robot: "Robot", lamp: "Lampada", camera: "Telecamera di sorveglianza", e_strings_count: "Numero di stringhe", e_consumers: "Utenze", e_consumers_count: "Numero di utenze", e_fed_by: "Alimentato da", e_position: "Posizione", e_none: "La casa", e_pylon: "Disegnare il traliccio", e_coupling: "Batteria collegata a", e_coupling_home: "La casa (CA)", e_coupling_inverter: "L'inverter (CC, ibrido)", e_appliance: "Opzioni di HA Appliance Card (YAML)", e_layout: "Disposizione", e_layout_auto: "Automatica", e_layout_column: "Una colonna", e_layout_columns: "Due colonne", e_layout_compact: "Compatta", e_layout_wrap: "Riempire lo spazio vuoto",
+    printer: "Stampante", filament_dryer: "Essiccatore di filamento", drying_rack: "Stendibiancheria a muro", e_type_nopc: "Tipo (disegnato come presa: installa HA Printer Card)", washer: "Lavatrice", dryer: "Asciugatrice", dishwasher: "Lavastoviglie", fridge: "Frigorifero", oven: "Forno", cooktop: "Piano cottura", microwave: "Microonde", kettle: "Bollitore", coffee: "Macchina da caffè", printer_3d: "Stampante 3D", screen: "Schermo", network: "Rete informatica", ups: "UPS", air_conditioner: "Condizionatore", space_heater: "Stufetta", dehumidifier: "Deumidificatore", pool_pump: "Pompa della piscina", spa: "Spa", robot: "Robot", lamp: "Lampada", canister_vacuum: "Aspirapolvere a traino", christmas_tree: "Albero di Natale", camera: "Telecamera di sorveglianza", e_strings_count: "Numero di stringhe", e_consumers: "Utenze", e_consumers_count: "Numero di utenze", e_fed_by: "Alimentato da", e_position: "Posizione", e_none: "La casa", e_pylon: "Disegnare il traliccio", e_coupling: "Batteria collegata a", e_coupling_home: "La casa (CA)", e_coupling_inverter: "L'inverter (CC, ibrido)", e_appliance: "Opzioni di HA Appliance Card (YAML)", e_layout: "Disposizione", e_layout_auto: "Automatica", e_layout_column: "Una colonna", e_layout_columns: "Due colonne", e_layout_compact: "Compatta", e_layout_wrap: "Riempire lo spazio vuoto",
     e_panel_device: "Elettronica sotto ogni pannello", e_pd_none: "Nessuna", e_pd_micro: "Microinverter (senza inverter centrale)", e_pd_optim: "Ottimizzatori (con l'inverter)", e_pd_micro_string: "Un microinverter per stringa (2 o 4 pannelli)", e_battery_reserve_entity: "Riserva da un'entità (sostituisce il valore)", e_hide_below: "Nascondi le utenze sotto (W, vuoto = tutte)", e_type_noac: "Tipo (disegnato come presa: installa HA Appliance Card)", e_style: "Stile", e_style_drawn: "Disegnato", e_style_light: "Leggero (disegni piccoli)", e_max_scale: "Zoom massimo",
     auto: "Automatico",
   },
@@ -229,7 +230,7 @@ const IE_I18N = {
     e_battery_soc: "Laadtoestand (%)", e_battery_reserve: "Reserve (%)",
     e_home: "Huis", e_home_power: "Huisverbruik (optioneel, anders berekend)",
     e_consumer: "Verbruiker {n}", e_entity: "Vermogenssensor", e_type: "Tekening",
-    printer: "Printer", filament_dryer: "Filamentdroger", drying_rack: "Wanddroogrek", e_type_nopc: "Type (als stekker getekend: installeer HA Printer Card)", washer: "Wasmachine", dryer: "Droger", dishwasher: "Vaatwasser", fridge: "Koelkast", oven: "Oven", cooktop: "Kookplaat", microwave: "Magnetron", kettle: "Waterkoker", coffee: "Koffiezetapparaat", printer_3d: "3D-printer", screen: "Scherm", network: "Netwerk", ups: "UPS", air_conditioner: "Airco", space_heater: "Kachel", dehumidifier: "Ontvochtiger", pool_pump: "Zwembadpomp", spa: "Spa", robot: "Robot", lamp: "Lamp", camera: "Beveiligingscamera", e_strings_count: "Aantal strings", e_consumers: "Verbruikers", e_consumers_count: "Aantal verbruikers", e_fed_by: "Gevoed door", e_position: "Positie", e_none: "Het huis", e_pylon: "Hoogspanningsmast tekenen", e_coupling: "Batterij verbonden met", e_coupling_home: "Het huis (AC)", e_coupling_inverter: "De omvormer (DC, hybride)", e_appliance: "Opties van HA Appliance Card (YAML)", e_layout: "Indeling", e_layout_auto: "Automatisch", e_layout_column: "Eén kolom", e_layout_columns: "Twee kolommen", e_layout_compact: "Compact", e_layout_wrap: "Lege ruimte vullen",
+    printer: "Printer", filament_dryer: "Filamentdroger", drying_rack: "Wanddroogrek", e_type_nopc: "Type (als stekker getekend: installeer HA Printer Card)", washer: "Wasmachine", dryer: "Droger", dishwasher: "Vaatwasser", fridge: "Koelkast", oven: "Oven", cooktop: "Kookplaat", microwave: "Magnetron", kettle: "Waterkoker", coffee: "Koffiezetapparaat", printer_3d: "3D-printer", screen: "Scherm", network: "Netwerk", ups: "UPS", air_conditioner: "Airco", space_heater: "Kachel", dehumidifier: "Ontvochtiger", pool_pump: "Zwembadpomp", spa: "Spa", robot: "Robot", lamp: "Lamp", canister_vacuum: "Sledestofzuiger", christmas_tree: "Kerstboom", camera: "Beveiligingscamera", e_strings_count: "Aantal strings", e_consumers: "Verbruikers", e_consumers_count: "Aantal verbruikers", e_fed_by: "Gevoed door", e_position: "Positie", e_none: "Het huis", e_pylon: "Hoogspanningsmast tekenen", e_coupling: "Batterij verbonden met", e_coupling_home: "Het huis (AC)", e_coupling_inverter: "De omvormer (DC, hybride)", e_appliance: "Opties van HA Appliance Card (YAML)", e_layout: "Indeling", e_layout_auto: "Automatisch", e_layout_column: "Eén kolom", e_layout_columns: "Twee kolommen", e_layout_compact: "Compact", e_layout_wrap: "Lege ruimte vullen",
     e_panel_device: "Elektronica onder elk paneel", e_pd_none: "Geen", e_pd_micro: "Micro-omvormers (geen centrale omvormer)", e_pd_optim: "Optimizers (met de omvormer)", e_pd_micro_string: "Eén micro-omvormer per string (2 of 4 panelen)", e_battery_reserve_entity: "Reserve uit een entiteit (vervangt de waarde)", e_hide_below: "Verbruikers verbergen onder (W, leeg = alle)", e_type_noac: "Type (als stekker getekend: installeer HA Appliance Card)", e_style: "Stijl", e_style_drawn: "Getekend", e_style_light: "Licht (kleine tekeningen)", e_max_scale: "Maximale zoom",
     auto: "Automatisch",
   },
@@ -385,7 +386,7 @@ function ieFlow(spec, watts, color, ceiling, opts) {
     return s + `<path class="ie-dash" d="${spec.d}" stroke="${color}">${o.animate ? `<animate attributeName="stroke-dashoffset" from="0" to="-16" dur="${dur}s" repeatCount="indefinite"/>` : ""}</path>`;
   }
   const gap = o.gap || 26;
-  const n = Math.max(2, Math.round(spec.len / gap));
+  const n = Math.max(o.min || 2, Math.round(spec.len / gap));
   const dur = Math.max(0.5, spec.len / speed);
   for (let i = 0; i < n; i++) {
     if (o.animate) {
@@ -1495,6 +1496,8 @@ const IE_LIGHT_HALF = 52;
 const IE_LIGHT_RIGHT = 148;
 const IE_LIGHT_EXTRA = 80;
 const IE_LIGHT_AUTO_MAX = 8;
+// Past this many consumers, their flows share one line.
+const IE_TRUNK_FROM = 4;
 
 let IE_DRAW = null;
 function ieDrawings() {
@@ -1636,6 +1639,10 @@ function ieLayout(model, cfg) {
     });
   }
 
+  // With many consumers, one line runs down beside them and branches off to
+  // each, rather than as many lines side by side.
+  if (!L.trunkX && model.consumers.length > IE_TRUNK_FROM) L.trunkX = rightX - 75;
+
   // How far a consumer's drawing reaches: its left edge, its bottom.
   const cBottom = light ? 30 : cmode === "compact" ? 82 : 112;
   L.consumerHalf = light ? IE_LIGHT_HALF : cmode === "compact" ? 40 : 54;
@@ -1649,6 +1656,81 @@ function ieLayout(model, cfg) {
   }
   L.height = Math.ceil(Math.max(...bottoms) + 6);
   return L;
+}
+
+// The flows of many consumers as one line: from the house across to the
+// trunk, up and down it, then a branch to each consumer; to the second column
+// under the first one's drawings, to a row along the lane above it and down
+// into each drawing. What consumers share is drawn once, with the sum of
+// their powers, so the arrowheads never pile up on it.
+function ieSharedFlows(L, loads) {
+  const tx = L.trunkX, half = L.consumerHalf || 54, o = { x: L.house.right + 3, y: L.house.by - 30 };
+  const out = [];
+  const works = (k) => k.w !== null && k.w !== undefined && Math.abs(k.w) >= 1;
+  const sum = (list) => list.reduce((a, k) => a + (works(k) ? Math.abs(k.w) : 0), 0);
+  const add = (spec, list) => out.push({ spec, w: sum(list), idle: list.every((k) => k.idle) });
+  // A line shared by a list ordered from the house on: it carries the flow to
+  // the last one at work, and is only a track beyond it.
+  const shared = (list, pathTo) => {
+    let last = -1;
+    list.forEach((k, i) => { if (works(k)) last = i; });
+    if (last < list.length - 1) out.push({ spec: pathTo(list[list.length - 1]), w: 0, idle: true });
+    if (last >= 0) add(pathTo(list[last]), list.slice(0, last + 1));
+  };
+
+  // Where each consumer, or each row of them, leaves the trunk.
+  const exits = [];
+  L.consumers.forEach((p, i) => {
+    const k = { ...loads[i], p };
+    if (p.row) {
+      const ext = L.light ? 27 : 54, y = p.y - ext - 12;
+      let e = exits.find((q) => q.row && q.y === y);
+      if (!e) exits.push(e = { y, row: true, dir: -1, end: p.y - ext - 2, list: [] });
+      e.list.push({ ...k, cx: L.light ? p.x - 20 : p.x });
+    } else exits.push({ y: p.col && !L.light ? p.y + 19 : p.y, dir: 1, list: [k] });
+  });
+  for (const e of exits) {
+    e.side = Math.abs(e.y - o.y) < 28 ? 0 : Math.sign(e.y - o.y);
+    e.w = sum(e.list);
+    e.idle = e.list.every((k) => k.idle);
+  }
+
+  const stem = ieLine(o.x, o.y, tx - 14, o.y);
+  const sides = [-1, 0, 1].map((s) => exits.filter((e) => e.side === s).sort((a, b) => s * (a.y - b.y))).filter((l) => l.length);
+  // One way only: the arrowheads run on from the house round the corner.
+  const oneWay = sides.length === 1 && sides[0][0].side !== 0;
+  if (!oneWay && exits.length) add(stem, exits);
+  for (const list of sides) {
+    const s = list[0].side;
+    if (!s) continue;
+    shared(list, (e) => {
+      const segs = oneWay ? [stem] : [];
+      segs.push(ieCubic(tx - 14, o.y, tx - 4, o.y, tx, o.y + 4 * s, tx, o.y + 14 * s));
+      if (Math.abs(e.y - o.y) > 29) segs.push(ieLine(tx, o.y + 14 * s, tx, e.y - 14 * s));
+      return ieChain(...segs);
+    });
+  }
+
+  for (const e of exits) {
+    const { y, dir, side: s } = e, x1 = tx + 14 * dir;
+    const turn = s
+      ? ieCubic(tx, y - 14 * s, tx, y - 4 * s, tx + 4 * dir, y, x1, y)
+      : ieCubic(tx - 14, o.y, tx, o.y, tx, y, x1, y);
+    if (e.row) {
+      const drop = (cx) => ieCubic(cx + 12, y, cx + 3, y, cx, y + 3, cx, e.end);
+      const list = e.list.sort((a, b) => b.cx - a.cx);
+      const lastOn = list.reduce((a, k) => (works(k) ? k : a), null);
+      shared(list, (k) => ieChain(turn, ieLine(x1, y, k.cx + 12, y), drop(k.cx)));
+      for (const k of list) if (k !== lastOn) add(drop(k.cx), [k]);
+      continue;
+    }
+    const k = e.list[0], bx = k.p.x - half;
+    if (y !== k.p.y) {
+      const x0 = k.p.x - IE_COL2_W;
+      add(ieChain(turn, ieLine(x1, y, x0 + 62, y), ieCubic(x0 + 62, y, x0 + 80, y, bx - 14, k.p.y, bx, k.p.y)), [k]);
+    } else add(ieChain(turn, ieLine(x1, y, bx, y)), [k]);
+  }
+  return out;
 }
 
 class IllustratedEnergyFlowCard extends HTMLElement {
@@ -1978,39 +2060,18 @@ class IllustratedEnergyFlowCard extends HTMLElement {
       if (m.bat !== null && Math.abs(m.bat) >= 1) svg += lbl((a.x + b.x) / 2, (a.y + b.y) / 2 + 16, `${t(m.bat > 0 ? "discharging" : "charging")} ${fmt(m.bat)}`);
     }
     const half = L.consumerHalf || 54;
+    if (L.trunkX) {
+      for (const g of ieSharedFlows(L, m.consumers.map((cm) => ({ w: cm.w, idle: !(cm.w !== null && cm.w > ieOnW(cm.type)) })))) {
+        svg += `<g${dimOn && g.idle ? ' class="dim"' : ""}>${ieFlow(g.spec, g.w, IE_COLORS.load, rated, { ...fo, min: 1 })}</g>`;
+      }
+    }
     L.consumers.forEach((p, i) => {
       const cm = m.consumers[i];
       const n = L.consumers.length;
       const a = { x: L.house.right + 3, y: L.house.by - 30 + (n > 1 ? (i - (n - 1) / 2) * Math.min(9, 30 / (n - 1)) : 0) }, b = { x: p.x - half, y: p.y };
       let spec;
-      if (L.wrap && L.trunkX) {
-        // One line: from the house across to the trunk, up or down it, then
-        // off to the consumer; to the second column under the first one's
-        // drawings, to a row along the lane above it and down into the drawing.
-        const tx = L.trunkX, o = { x: L.house.right + 3, y: L.house.by - 30 };
-        const along = (y, dir) => {
-          const s = Math.sign(y - o.y) || 1;
-          if (Math.abs(y - o.y) < 28) return [ieCubic(o.x, o.y, tx, o.y, tx, y, tx + 14 * dir, y)];
-          return [
-            ieLine(o.x, o.y, tx - 14, o.y),
-            ieCubic(tx - 14, o.y, tx - 4, o.y, tx, o.y + 4 * s, tx, o.y + 14 * s),
-            ieLine(tx, o.y + 14 * s, tx, y - 14 * s),
-            ieCubic(tx, y - 14 * s, tx, y - 4 * s, tx + 4 * dir, y, tx + 14 * dir, y),
-          ];
-        };
-        if (p.row) {
-          const ext = L.light ? 27 : 54, cx = L.light ? p.x - 20 : p.x, lane = p.y - ext - 12, end = p.y - ext - 2;
-          spec = ieChain(...along(lane, -1), ieLine(tx - 14, lane, cx + 12, lane), ieCubic(cx + 12, lane, cx + 3, lane, cx, lane + 3, cx, end));
-        } else {
-          const gy = p.col && !L.light ? p.y + 19 : p.y;
-          const segs = along(gy, 1);
-          if (gy !== p.y) {
-            const x0 = p.x - IE_COL2_W;
-            segs.push(ieLine(tx + 14, gy, x0 + 62, gy), ieCubic(x0 + 62, gy, x0 + 80, gy, b.x - 14, b.y, b.x, b.y));
-          } else segs.push(ieLine(tx + 14, gy, b.x, b.y));
-          spec = ieChain(...segs);
-        }
-      } else if (p.col) {
+      if (L.trunkX) spec = null; // drawn by the shared line above
+      else if (p.col) {
         // Into the second column: under the first column's drawing above,
         // across, then up to the consumer.
         // Light drawings leave a free band level with the second column's own.
@@ -2020,7 +2081,7 @@ class IllustratedEnergyFlowCard extends HTMLElement {
           : ieChain(ieCubic(a.x, a.y, a.x + 46, a.y, x0 - 116, gy, x0 - 70, gy), ieLine(x0 - 70, gy, x0 + 62, gy), ieCubic(x0 + 62, gy, x0 + 80, gy, b.x - 14, b.y, b.x, b.y));
       } else spec = ieCubic(a.x, a.y, a.x + 46, a.y, b.x - 46, b.y, b.x, b.y);
       const idle = !(cm.w !== null && cm.w > ieOnW(cm.type));
-      svg += `<g${dimOn && idle ? ' class="dim"' : ""}>${ieFlow(spec, cm.w, IE_COLORS.load, rated, fo)}</g>`;
+      if (spec) svg += `<g${dimOn && idle ? ' class="dim"' : ""}>${ieFlow(spec, cm.w, IE_COLORS.load, rated, fo)}</g>`;
       p.children.forEach((q, j) => {
         const ch = cm.children[j];
         const ca = { x: p.x + (L.consumerRight || half - 2), y: p.y }, cb = { x: q.x - half, y: q.y };
