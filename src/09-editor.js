@@ -59,7 +59,7 @@ function ieCounts(cfg) {
 function ieToForm(cfg, counts) {
   const c = cfg || {};
   const n = counts || ieCounts(c);
-  const g = c.grid || {}, s = c.solar || {}, inv = c.inverter || {}, b = c.battery || {}, h = c.home || {};
+  const g = c.grid || {}, s = c.solar || {}, inv = c.inverter || {}, b = c.battery || {}, b2 = c.battery2 || {}, th = b2.through || {}, h = c.home || {};
   const d = {
     title: c.title || "", language: c.language || "auto", flow_style: c.flow_style || "arrows",
     animate: c.animate !== false, dim_inactive: c.dim_inactive !== false, clickable: c.clickable !== false,
@@ -71,7 +71,14 @@ function ieToForm(cfg, counts) {
     inverter: inv.show !== false, inverter_power: inv.power_entity || "",
     battery_power: b.power_entity || "", battery_invert: !!b.invert, battery_soc: b.soc_entity || "",
     battery_coupling: b.coupling === "inverter" ? "inverter" : "home",
-    battery_reserve: b.reserve === undefined || b.reserve === null ? "" : b.reserve, battery_reserve_entity: b.reserve_entity || "", battery_name: b.name || "",
+    battery_reserve: b.reserve === undefined || b.reserve === null ? "" : b.reserve, battery_reserve_entity: b.reserve_entity || "", battery_name: b.name || "", battery_drawing: b.drawing === "station" ? "station" : "wall",
+    inverter_name: inv.name || "", inverter_two_way: !!inv.two_way, inverter_invert: !!inv.invert,
+    battery2_name: b2.name || "", battery2_drawing: b2.drawing === "station" ? "station" : "wall",
+    battery2_power: b2.power_entity || "", battery2_invert: !!b2.invert, battery2_charge: b2.charge_entity || "", battery2_discharge: b2.discharge_entity || "",
+    battery2_soc: b2.soc_entity || "", battery2_coupling: b2.coupling === "inverter" ? "inverter" : "home",
+    battery2_reserve: b2.reserve === undefined || b2.reserve === null ? "" : b2.reserve, battery2_reserve_entity: b2.reserve_entity || "",
+    battery2_through_name: th.name || "", battery2_through_power: th.power_entity || "",
+    home_show_power: h.show_power !== false,
     home_power: h.power_entity || "", home_name: h.name || "",
     strings_count: n.strings, consumers_count: n.consumers,
     consumers_layout: IE_CONSUMER_LAYOUTS.includes(c.consumers_layout) ? c.consumers_layout : "auto",
@@ -83,6 +90,7 @@ function ieToForm(cfg, counts) {
     const st = strings[i] || {};
     d[`s${i + 1}_name`] = st.name || "";
     d[`s${i + 1}_power`] = st.power_entity || "";
+    d[`s${i + 1}_count`] = ieCount(st.count) || "";
     d[`s${i + 1}_panels`] = (Array.isArray(st.panels) ? st.panels : []).map(ieEntityOf).filter(Boolean);
   }
   const flat = ieFlatConsumers(c);
@@ -92,7 +100,7 @@ function ieToForm(cfg, counts) {
     d[`c${i + 1}_entity`] = ieEntityOf(x);
     d[`c${i + 1}_type`] = (x && x.type) || "generic";
     d[`c${i + 1}_name`] = ieNameOf(x);
-    d[`c${i + 1}_fed`] = String(f.fed || 0);
+    d[`c${i + 1}_fed`] = f.fed ? String(f.fed) : IE_FED_BY.includes(x && x.fed_by) ? x.fed_by : "0";
     const at = flat[i] ? ieSiblings(c, i) : null;
     d[`c${i + 1}_pos`] = String(at ? at.idx + 1 : 1);
     d[`c${i + 1}_appliance`] = x && typeof x.appliance === "object" && x.appliance ? x.appliance : {};
@@ -122,7 +130,7 @@ function ieFromForm(d, prev) {
 
   const section = (key, build) => {
     const o = build({ ...(p[key] || {}) });
-    const meaningful = Object.keys(o).some((k) => !["invert", "show", "meter", "view", "pylon", "coupling", "microinverters", "optimizers"].includes(k) || (k === "show" && o.show === false));
+    const meaningful = Object.keys(o).some((k) => !["invert", "show", "meter", "view", "pylon", "coupling", "microinverters", "optimizers", "two_way", "drawing", "show_power"].includes(k) || (["show", "show_power"].includes(k) && o[k] === false));
     if (meaningful) out[key] = o;
     else delete out[key];
   };
@@ -151,6 +159,7 @@ function ieFromForm(d, prev) {
       set(prevStr, "name", d[`s${i + 1}_name`]);
       set(prevStr, "power_entity", d[`s${i + 1}_power`]);
       set(prevStr, "panels", panels);
+      set(prevStr, "count", ieCount(d[`s${i + 1}_count`]) || "");
       if (prevStr.name || prevStr.power_entity || prevStr.panels) strings.push(prevStr);
     }
     set(s, "strings", strings);
@@ -160,6 +169,9 @@ function ieFromForm(d, prev) {
   section("inverter", (v) => {
     if (d.inverter === false) v.show = false; else delete v.show;
     set(v, "power_entity", d.inverter_power);
+    set(v, "name", d.inverter_name);
+    if (d.inverter_two_way) v.two_way = true; else delete v.two_way;
+    if (d.inverter_invert) v.invert = true; else delete v.invert;
     return v;
   });
 
@@ -170,11 +182,28 @@ function ieFromForm(d, prev) {
     set(b, "reserve", d.battery_reserve === "" || d.battery_reserve === null || d.battery_reserve === undefined ? "" : Number(d.battery_reserve));
     set(b, "reserve_entity", d.battery_reserve_entity);
     set(b, "name", d.battery_name);
+    if (d.battery_drawing === "station") b.drawing = "station"; else delete b.drawing;
+    return b;
+  });
+
+  section("battery2", (b) => {
+    set(b, "power_entity", d.battery2_power); set(b, "charge_entity", d.battery2_charge); set(b, "discharge_entity", d.battery2_discharge);
+    set(b, "soc_entity", d.battery2_soc);
+    if (d.battery2_invert) b.invert = true; else delete b.invert;
+    if (d.battery2_coupling === "inverter") b.coupling = "inverter"; else delete b.coupling;
+    set(b, "reserve", d.battery2_reserve === "" || d.battery2_reserve === null || d.battery2_reserve === undefined ? "" : Number(d.battery2_reserve));
+    set(b, "reserve_entity", d.battery2_reserve_entity);
+    set(b, "name", d.battery2_name);
+    if (d.battery2_drawing === "station") b.drawing = "station"; else delete b.drawing;
+    const th = { ...(b.through || {}) };
+    set(th, "name", d.battery2_through_name); set(th, "power_entity", d.battery2_through_power);
+    set(b, "through", th);
     return b;
   });
 
   section("home", (h) => {
     set(h, "power_entity", d.home_power); set(h, "name", d.home_name);
+    if (d.home_show_power === false) h.show_power = false; else delete h.show_power;
     return h;
   });
 
@@ -194,6 +223,7 @@ function ieFromForm(d, prev) {
     set(old, "appliance", d[`c${i + 1}_appliance`]);
     const fed = Number(d[`c${i + 1}_fed`]) || 0;
     const parent = fed && fed - 1 < i ? topAt.get(fed) : null;
+    if (!parent && IE_FED_BY.includes(d[`c${i + 1}_fed`])) old.fed_by = d[`c${i + 1}_fed`]; else delete old.fed_by;
     if (parent) (parent.children = parent.children || []).push(old);
     else {
       tops.push(old);
@@ -255,12 +285,16 @@ function ieSchema(hass, lang, data) {
       txt(`s${i}_name`, t("e_name")),
       ent(`s${i}_panels`, power, t("e_panels"), true),
       ent(`s${i}_power`, power, t("e_string_power")),
+      num(`s${i}_count`, t("e_string_panels"), 1, 40, 1),
     ]));
   }
   // A type typed in YAML that the list lacks is added as it is, so the
   // choice shows its translated name (a free-text select would show the code).
   const typeOptions = (cur) => [...IE_CONSUMER_TYPES, ...(cur && !IE_CONSUMER_TYPES.includes(cur) ? [cur] : [])].map((v) => ({ value: v, label: IE_CONSUMER_TYPES.includes(v) ? t(v) : v }));
-  const fedOf = (i) => String(data[`c${i}_fed`] || "0");
+  // On the inverter or the second battery, a consumer is still one of the
+  // config's own list: it counts with those of the home.
+  const fedOf = (i) => { const v = String(data[`c${i}_fed`] || "0"); return IE_FED_BY.includes(v) ? "0" : v; };
+  const hasB2 = !!(data.battery2_power || data.battery2_charge || data.battery2_discharge || data.battery2_soc);
   const siblings = (i) => {
     if (!data[`c${i}_entity`]) return 0;
     let k = 0;
@@ -271,9 +305,12 @@ function ieSchema(hass, lang, data) {
   for (let i = 1; i <= nC; i++) {
     // A consumer is fed by the home, or by one of the consumers above it
     // that is itself fed by the home.
+    const cur = String(data[`c${i}_fed`] || "0");
     const feeds = [{ value: "0", label: t("e_none") }];
+    if (data.inverter !== false || cur === "inverter") feeds.push({ value: "inverter", label: data.inverter_name || t("inverter") });
+    if (hasB2 || cur === "battery2") feeds.push({ value: "battery2", label: data.battery2_name || t("e_battery2") });
     for (let j = 1; j < i; j++) {
-      if (String(data[`c${j}_fed`] || "0") !== "0") continue;
+      if (fedOf(j) !== "0") continue;
       feeds.push({ value: String(j), label: data[`c${j}_name`] || `${t("e_consumer", { n: j })}` });
     }
     const name = data[`c${i}_name`] || (data[`c${i}_entity`] ? t(data[`c${i}_type`] || "generic") : "");
@@ -286,6 +323,7 @@ function ieSchema(hass, lang, data) {
     ]));
   }
 
+  const drawings = IE_BATTERY_LAYOUTS.map((v) => ({ value: v, label: t(`e_drawing_${v}`) }));
   return [
     exp(t("e_general"), [
       txt("title", t("e_title")),
@@ -314,6 +352,8 @@ function ieSchema(hass, lang, data) {
       ent("solar_power", power, t("e_solar_power")),
       sel("panel_device", t("e_panel_device"), [{ value: "none", label: t("e_pd_none") }, { value: "micro", label: t("e_pd_micro") }, { value: "micro_string", label: t("e_pd_micro_string") }, { value: "optim", label: t("e_pd_optim") }]),
       grid2([bool("inverter", t("e_inverter")), ent("inverter_power", power, t("e_inverter_power"))]),
+      grid2([bool("inverter_two_way", t("e_two_way")), bool("inverter_invert", t("e_invert"))]),
+      txt("inverter_name", t("e_inverter_name")),
       num("strings_count", t("e_strings_count"), 0, IE_MAX_STRINGS, 1),
       ...strings,
     ]),
@@ -325,8 +365,18 @@ function ieSchema(hass, lang, data) {
       ]),
       ent("battery_reserve_entity", pctSet, t("e_battery_reserve_entity")),
       grid2([bool("battery_invert", t("e_invert")), txt("battery_name", t("e_name"))]),
+      sel("battery_drawing", t("e_drawing"), drawings),
     ]),
-    exp(t("e_home"), [grid2([ent("home_power", power, t("e_home_power")), txt("home_name", t("e_name"))])]),
+    exp(t("e_battery2"), [
+      grid2([txt("battery2_name", t("e_name")), sel("battery2_drawing", t("e_drawing"), drawings)]),
+      grid2([ent("battery2_charge", power, t("e_b2_charge")), ent("battery2_discharge", power, t("e_b2_discharge"))]),
+      grid2([ent("battery2_power", power, t("e_b2_power")), bool("battery2_invert", t("e_invert"))]),
+      grid2([ent("battery2_soc", pct, t("e_battery_soc")), num("battery2_reserve", t("e_battery_reserve"), 0, 100, 1)]),
+      ent("battery2_reserve_entity", pctSet, t("e_battery_reserve_entity")),
+      sel("battery2_coupling", t("e_b2_coupling"), [{ value: "home", label: t("e_none") }, { value: "inverter", label: data.inverter_name || t("inverter") }]),
+      grid2([txt("battery2_through_name", t("e_through_name")), ent("battery2_through_power", power, t("e_through_power"))]),
+    ]),
+    exp(t("e_home"), [grid2([ent("home_power", power, t("e_home_power")), txt("home_name", t("e_name"))]), bool("home_show_power", t("e_home_show_power"))]),
     exp(t("e_consumers"), [
       grid2([
         num("consumers_count", t("e_consumers_count"), 0, IE_MAX_CONSUMERS, 1),
@@ -408,7 +458,7 @@ class IllustratedEnergyFlowCardEditor extends HTMLElement {
       }
     };
     back(this._stashC, was.consumers, counts.consumers, "c", ["entity", "type", "name", "fed", "appliance"], ["entity"]);
-    back(this._stashS, was.strings, counts.strings, "s", ["name", "power", "panels"], ["name", "power", "panels"]);
+    back(this._stashS, was.strings, counts.strings, "s", ["name", "power", "panels", "count"], ["name", "power", "panels"]);
     this._counts = counts;
     // A string brought back keeps its named panels.
     let prev = this._config;

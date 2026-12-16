@@ -6,7 +6,7 @@
 // panel, string by string or as a total.
 // https://github.com/ADNPolymerase/ha-illustrated-energy-flow-card
 
-const IE_VERSION = "0.8.0";
+const IE_VERSION = "0.9.0";
 const IE_TAG = "illustrated-energy-flow-card";
 const IE_EDITOR_TAG = "illustrated-energy-flow-card-editor";
 
@@ -44,6 +44,9 @@ const IE_PRINTER_TYPE = "printer";
 // Power above which a printer drawn from its plug alone is printing (W).
 const IE_PRINTING_W = 50;
 const IE_METERS = ["box", "linky", "dome"];
+// What a consumer hangs from when it is not the home: the sockets of the
+// inverter, or the outputs of the second battery.
+const IE_FED_BY = ["inverter", "battery2"];
 const IE_CONSUMER_LAYOUTS = ["auto", "column", "columns", "compact", "wrap"];
 // "drawn": the consumers drawn full size; "light": drawn at half size,
 // their name and power beside them, closer together.
@@ -102,6 +105,7 @@ const IE_I18N = {
     e_consumer: "Consumer {n}", e_entity: "Power sensor", e_type: "Drawing",
     printer: "Printer", filament_dryer: "Filament dryer", drying_rack: "Wall drying rack", e_type_nopc: "Type (drawn as a plug: install HA Printer Card)", washer: "Washing machine", dryer: "Dryer", dishwasher: "Dishwasher", fridge: "Fridge", oven: "Oven", cooktop: "Cooktop", microwave: "Microwave", kettle: "Kettle", coffee: "Coffee machine", printer_3d: "3D printer", screen: "Screen", network: "Network", ups: "UPS", air_conditioner: "Air conditioner", space_heater: "Heater", dehumidifier: "Dehumidifier", pool_pump: "Pool pump", spa: "Spa", robot: "Robot", lamp: "Lamp", canister_vacuum: "Canister vacuum", christmas_tree: "Christmas tree", camera: "Security camera", e_strings_count: "Number of strings", e_consumers: "Consumers", e_consumers_count: "Number of consumers", e_fed_by: "Fed by", e_position: "Position", e_none: "The home", e_pylon: "Draw the grid pylon", e_coupling: "Battery connected to", e_coupling_home: "The home (AC)", e_coupling_inverter: "The inverter (DC, hybrid)", e_appliance: "HA Appliance Card options (YAML)", e_layout: "Layout", e_layout_auto: "Automatic", e_layout_column: "One column", e_layout_columns: "Two columns", e_layout_compact: "Compact", e_layout_wrap: "Fill the empty space",
     e_panel_device: "Electronics under each panel", e_pd_none: "None", e_pd_micro: "Microinverters (no central inverter)", e_pd_optim: "Optimisers (with the inverter)", e_pd_micro_string: "One microinverter per string (2 or 4 panels)", e_battery_reserve_entity: "Reserve from an entity (replaces the value)", e_hide_below: "Hide consumers below (W, empty = show all)", e_type_noac: "Type (drawn as a plug: install HA Appliance Card)", e_style: "Style", e_style_drawn: "Drawn", e_style_light: "Light (small drawings)", e_max_scale: "Maximum zoom",
+    e_string_panels: "Panels drawn, when the string only has its power", e_battery2: "Second battery", e_two_way: "It also draws from the mains (+ to the home, - from it)", e_inverter_name: "Inverter name", e_drawing: "Drawing", e_drawing_wall: "Wall battery", e_drawing_station: "Portable station", e_b2_charge: "Charge power, from the mains", e_b2_discharge: "Discharge power", e_b2_power: "Or: one signed sensor (+ discharge, - charge)", e_b2_coupling: "It discharges into", e_through_name: "Through (its microinverter's name)", e_through_power: "Microinverter output power (optional)", e_home_show_power: "Show the home power",
     auto: "Automatic",
   },
   fr: {
@@ -128,6 +132,7 @@ const IE_I18N = {
     e_consumer: "Consommateur {n}", e_entity: "Capteur de puissance", e_type: "Dessin",
     printer: "Imprimante", filament_dryer: "Sécheur de filament", drying_rack: "Séchoir mural", e_type_nopc: "Type (dessiné en prise : installez HA Printer Card)", washer: "Lave-linge", dryer: "Sèche-linge", dishwasher: "Lave-vaisselle", fridge: "Réfrigérateur", oven: "Four", cooktop: "Plaque de cuisson", microwave: "Micro-ondes", kettle: "Bouilloire", coffee: "Machine à café", printer_3d: "Imprimante 3D", screen: "Écran", network: "Réseau informatique", ups: "Onduleur de secours", air_conditioner: "Climatiseur", space_heater: "Radiateur", dehumidifier: "Déshumidificateur", pool_pump: "Pompe de piscine", spa: "Spa", robot: "Robot", lamp: "Lampe", canister_vacuum: "Aspirateur traîneau", christmas_tree: "Sapin de Noël", camera: "Caméra de surveillance", e_strings_count: "Nombre de strings", e_consumers: "Consommateurs", e_consumers_count: "Nombre de consommateurs", e_fed_by: "Alimenté par", e_position: "Position", e_none: "La maison", e_pylon: "Dessiner le pylône du réseau", e_coupling: "Batterie reliée à", e_coupling_home: "La maison (AC)", e_coupling_inverter: "L'onduleur (DC, hybride)", e_appliance: "Options HA Appliance Card (YAML)", e_layout: "Disposition", e_layout_auto: "Automatique", e_layout_column: "Une colonne", e_layout_columns: "Deux colonnes", e_layout_compact: "Compacte", e_layout_wrap: "Remplir le vide",
     e_panel_device: "Électronique sous chaque panneau", e_pd_none: "Aucune", e_pd_micro: "Micro-onduleurs (pas d'onduleur central)", e_pd_optim: "Optimiseurs (avec l'onduleur)", e_pd_micro_string: "Un micro-onduleur par string (2 ou 4 panneaux)", e_battery_reserve_entity: "Réserve lue sur une entité (remplace la valeur)", e_hide_below: "Masquer les consommateurs sous (W, vide = tous)", e_type_noac: "Type (dessiné en prise : installez HA Appliance Card)", e_style: "Style", e_style_drawn: "Dessiné", e_style_light: "Allégé (petits dessins)", e_max_scale: "Zoom maximal",
+    e_string_panels: "Panneaux dessinés, quand la string n'a que sa puissance", e_battery2: "Deuxième batterie", e_two_way: "Il prend aussi sur le secteur (+ vers la maison, - depuis elle)", e_inverter_name: "Nom de l'onduleur", e_drawing: "Dessin", e_drawing_wall: "Batterie murale", e_drawing_station: "Station portable", e_b2_charge: "Puissance de charge, depuis le secteur", e_b2_discharge: "Puissance de décharge", e_b2_power: "Ou : un seul capteur signé (+ décharge, - charge)", e_b2_coupling: "Elle se décharge vers", e_through_name: "À travers (nom de son micro-onduleur)", e_through_power: "Puissance de sortie du micro-onduleur (facultatif)", e_home_show_power: "Afficher la puissance de la maison",
     auto: "Automatique",
   },
   de: {
@@ -154,6 +159,7 @@ const IE_I18N = {
     e_consumer: "Verbraucher {n}", e_entity: "Leistungssensor", e_type: "Zeichnung",
     printer: "Drucker", filament_dryer: "Filamenttrockner", drying_rack: "Wandwäscheständer", e_type_nopc: "Typ (als Steckdose gezeichnet: HA Printer Card installieren)", washer: "Waschmaschine", dryer: "Trockner", dishwasher: "Geschirrspüler", fridge: "Kühlschrank", oven: "Backofen", cooktop: "Kochfeld", microwave: "Mikrowelle", kettle: "Wasserkocher", coffee: "Kaffeemaschine", printer_3d: "3D-Drucker", screen: "Bildschirm", network: "Netzwerk", ups: "USV", air_conditioner: "Klimaanlage", space_heater: "Heizlüfter", dehumidifier: "Luftentfeuchter", pool_pump: "Poolpumpe", spa: "Whirlpool", robot: "Roboter", lamp: "Lampe", canister_vacuum: "Bodenstaubsauger", christmas_tree: "Weihnachtsbaum", camera: "Überwachungskamera", e_strings_count: "Anzahl der Strings", e_consumers: "Verbraucher", e_consumers_count: "Anzahl der Verbraucher", e_fed_by: "Versorgt von", e_position: "Position", e_none: "Dem Haus", e_pylon: "Strommast zeichnen", e_coupling: "Batterie verbunden mit", e_coupling_home: "Dem Haus (AC)", e_coupling_inverter: "Dem Wechselrichter (DC, Hybrid)", e_appliance: "Optionen der HA Appliance Card (YAML)", e_layout: "Anordnung", e_layout_auto: "Automatisch", e_layout_column: "Eine Spalte", e_layout_columns: "Zwei Spalten", e_layout_compact: "Kompakt", e_layout_wrap: "Leere Fläche füllen",
     e_panel_device: "Elektronik unter jedem Modul", e_pd_none: "Keine", e_pd_micro: "Mikrowechselrichter (ohne zentralen Wechselrichter)", e_pd_optim: "Optimierer (mit Wechselrichter)", e_pd_micro_string: "Ein Mikrowechselrichter pro String (2 oder 4 Module)", e_battery_reserve_entity: "Reserve aus einer Entität (ersetzt den Wert)", e_hide_below: "Verbraucher ausblenden unter (W, leer = alle)", e_type_noac: "Typ (als Steckdose gezeichnet: HA Appliance Card installieren)", e_style: "Stil", e_style_drawn: "Gezeichnet", e_style_light: "Schlicht (kleine Zeichnungen)", e_max_scale: "Maximaler Zoom",
+    e_string_panels: "Gezeichnete Module, wenn der String nur seine Leistung hat", e_battery2: "Zweite Batterie", e_two_way: "Bezieht auch aus dem Netz (+ ins Haus, - aus dem Haus)", e_inverter_name: "Name des Wechselrichters", e_drawing: "Zeichnung", e_drawing_wall: "Wandbatterie", e_drawing_station: "Tragbare Powerstation", e_b2_charge: "Ladeleistung aus dem Netz", e_b2_discharge: "Entladeleistung", e_b2_power: "Oder: ein Sensor mit Vorzeichen (+ Entladen, - Laden)", e_b2_coupling: "Entlädt in", e_through_name: "Über (Name des Mikrowechselrichters)", e_through_power: "Ausgangsleistung des Mikrowechselrichters (optional)", e_home_show_power: "Leistung des Hauses anzeigen",
     auto: "Automatisch",
   },
   es: {
@@ -180,6 +186,7 @@ const IE_I18N = {
     e_consumer: "Consumidor {n}", e_entity: "Sensor de potencia", e_type: "Dibujo",
     printer: "Impresora", filament_dryer: "Secador de filamento", drying_rack: "Tendedero de pared", e_type_nopc: "Tipo (dibujado como enchufe: instale HA Printer Card)", washer: "Lavadora", dryer: "Secadora", dishwasher: "Lavavajillas", fridge: "Frigorífico", oven: "Horno", cooktop: "Placa de cocina", microwave: "Microondas", kettle: "Hervidor", coffee: "Cafetera", printer_3d: "Impresora 3D", screen: "Pantalla", network: "Red informática", ups: "SAI", air_conditioner: "Aire acondicionado", space_heater: "Calefactor", dehumidifier: "Deshumidificador", pool_pump: "Bomba de piscina", spa: "Spa", robot: "Robot", lamp: "Lámpara", canister_vacuum: "Aspiradora de trineo", christmas_tree: "Árbol de Navidad", camera: "Cámara de vigilancia", e_strings_count: "Número de strings", e_consumers: "Consumidores", e_consumers_count: "Número de consumidores", e_fed_by: "Alimentado por", e_position: "Posición", e_none: "La casa", e_pylon: "Dibujar la torre eléctrica", e_coupling: "Batería conectada a", e_coupling_home: "La casa (CA)", e_coupling_inverter: "El inversor (CC, híbrido)", e_appliance: "Opciones de HA Appliance Card (YAML)", e_layout: "Disposición", e_layout_auto: "Automática", e_layout_column: "Una columna", e_layout_columns: "Dos columnas", e_layout_compact: "Compacta", e_layout_wrap: "Llenar el espacio vacío",
     e_panel_device: "Electrónica bajo cada panel", e_pd_none: "Ninguna", e_pd_micro: "Microinversores (sin inversor central)", e_pd_optim: "Optimizadores (con el inversor)", e_pd_micro_string: "Un microinversor por string (2 o 4 paneles)", e_battery_reserve_entity: "Reserva desde una entidad (sustituye el valor)", e_hide_below: "Ocultar consumidores por debajo de (W, vacío = todos)", e_type_noac: "Tipo (dibujado como enchufe: instale HA Appliance Card)", e_style: "Estilo", e_style_drawn: "Dibujado", e_style_light: "Ligero (dibujos pequeños)", e_max_scale: "Zoom máximo",
+    e_string_panels: "Paneles dibujados, cuando el string solo tiene su potencia", e_battery2: "Segunda batería", e_two_way: "También toma de la red (+ hacia la casa, - desde ella)", e_inverter_name: "Nombre del inversor", e_drawing: "Dibujo", e_drawing_wall: "Batería de pared", e_drawing_station: "Estación portátil", e_b2_charge: "Potencia de carga, desde la red", e_b2_discharge: "Potencia de descarga", e_b2_power: "O bien: un solo sensor con signo (+ descarga, - carga)", e_b2_coupling: "Se descarga hacia", e_through_name: "A través de (nombre de su microinversor)", e_through_power: "Potencia de salida del microinversor (opcional)", e_home_show_power: "Mostrar la potencia de la casa",
     auto: "Automático",
   },
   it: {
@@ -206,6 +213,7 @@ const IE_I18N = {
     e_consumer: "Utenza {n}", e_entity: "Sensore di potenza", e_type: "Disegno",
     printer: "Stampante", filament_dryer: "Essiccatore di filamento", drying_rack: "Stendibiancheria a muro", e_type_nopc: "Tipo (disegnato come presa: installa HA Printer Card)", washer: "Lavatrice", dryer: "Asciugatrice", dishwasher: "Lavastoviglie", fridge: "Frigorifero", oven: "Forno", cooktop: "Piano cottura", microwave: "Microonde", kettle: "Bollitore", coffee: "Macchina da caffè", printer_3d: "Stampante 3D", screen: "Schermo", network: "Rete informatica", ups: "UPS", air_conditioner: "Condizionatore", space_heater: "Stufetta", dehumidifier: "Deumidificatore", pool_pump: "Pompa della piscina", spa: "Spa", robot: "Robot", lamp: "Lampada", canister_vacuum: "Aspirapolvere a traino", christmas_tree: "Albero di Natale", camera: "Telecamera di sorveglianza", e_strings_count: "Numero di stringhe", e_consumers: "Utenze", e_consumers_count: "Numero di utenze", e_fed_by: "Alimentato da", e_position: "Posizione", e_none: "La casa", e_pylon: "Disegnare il traliccio", e_coupling: "Batteria collegata a", e_coupling_home: "La casa (CA)", e_coupling_inverter: "L'inverter (CC, ibrido)", e_appliance: "Opzioni di HA Appliance Card (YAML)", e_layout: "Disposizione", e_layout_auto: "Automatica", e_layout_column: "Una colonna", e_layout_columns: "Due colonne", e_layout_compact: "Compatta", e_layout_wrap: "Riempire lo spazio vuoto",
     e_panel_device: "Elettronica sotto ogni pannello", e_pd_none: "Nessuna", e_pd_micro: "Microinverter (senza inverter centrale)", e_pd_optim: "Ottimizzatori (con l'inverter)", e_pd_micro_string: "Un microinverter per stringa (2 o 4 pannelli)", e_battery_reserve_entity: "Riserva da un'entità (sostituisce il valore)", e_hide_below: "Nascondi le utenze sotto (W, vuoto = tutte)", e_type_noac: "Tipo (disegnato come presa: installa HA Appliance Card)", e_style: "Stile", e_style_drawn: "Disegnato", e_style_light: "Leggero (disegni piccoli)", e_max_scale: "Zoom massimo",
+    e_string_panels: "Pannelli disegnati, quando la stringa ha solo la sua potenza", e_battery2: "Seconda batteria", e_two_way: "Preleva anche dalla rete (+ verso la casa, - dalla casa)", e_inverter_name: "Nome dell'inverter", e_drawing: "Disegno", e_drawing_wall: "Batteria a parete", e_drawing_station: "Stazione portatile", e_b2_charge: "Potenza di carica, dalla rete", e_b2_discharge: "Potenza di scarica", e_b2_power: "Oppure: un solo sensore con segno (+ scarica, - carica)", e_b2_coupling: "Si scarica verso", e_through_name: "Attraverso (nome del suo microinverter)", e_through_power: "Potenza in uscita del microinverter (facoltativo)", e_home_show_power: "Mostra la potenza della casa",
     auto: "Automatico",
   },
   nl: {
@@ -232,6 +240,7 @@ const IE_I18N = {
     e_consumer: "Verbruiker {n}", e_entity: "Vermogenssensor", e_type: "Tekening",
     printer: "Printer", filament_dryer: "Filamentdroger", drying_rack: "Wanddroogrek", e_type_nopc: "Type (als stekker getekend: installeer HA Printer Card)", washer: "Wasmachine", dryer: "Droger", dishwasher: "Vaatwasser", fridge: "Koelkast", oven: "Oven", cooktop: "Kookplaat", microwave: "Magnetron", kettle: "Waterkoker", coffee: "Koffiezetapparaat", printer_3d: "3D-printer", screen: "Scherm", network: "Netwerk", ups: "UPS", air_conditioner: "Airco", space_heater: "Kachel", dehumidifier: "Ontvochtiger", pool_pump: "Zwembadpomp", spa: "Spa", robot: "Robot", lamp: "Lamp", canister_vacuum: "Sledestofzuiger", christmas_tree: "Kerstboom", camera: "Beveiligingscamera", e_strings_count: "Aantal strings", e_consumers: "Verbruikers", e_consumers_count: "Aantal verbruikers", e_fed_by: "Gevoed door", e_position: "Positie", e_none: "Het huis", e_pylon: "Hoogspanningsmast tekenen", e_coupling: "Batterij verbonden met", e_coupling_home: "Het huis (AC)", e_coupling_inverter: "De omvormer (DC, hybride)", e_appliance: "Opties van HA Appliance Card (YAML)", e_layout: "Indeling", e_layout_auto: "Automatisch", e_layout_column: "Eén kolom", e_layout_columns: "Twee kolommen", e_layout_compact: "Compact", e_layout_wrap: "Lege ruimte vullen",
     e_panel_device: "Elektronica onder elk paneel", e_pd_none: "Geen", e_pd_micro: "Micro-omvormers (geen centrale omvormer)", e_pd_optim: "Optimizers (met de omvormer)", e_pd_micro_string: "Eén micro-omvormer per string (2 of 4 panelen)", e_battery_reserve_entity: "Reserve uit een entiteit (vervangt de waarde)", e_hide_below: "Verbruikers verbergen onder (W, leeg = alle)", e_type_noac: "Type (als stekker getekend: installeer HA Appliance Card)", e_style: "Stijl", e_style_drawn: "Getekend", e_style_light: "Licht (kleine tekeningen)", e_max_scale: "Maximale zoom",
+    e_string_panels: "Getekende panelen, als de string alleen zijn vermogen heeft", e_battery2: "Tweede batterij", e_two_way: "Neemt ook van het net (+ naar het huis, - uit het huis)", e_inverter_name: "Naam van de omvormer", e_drawing: "Tekening", e_drawing_wall: "Wandbatterij", e_drawing_station: "Draagbaar powerstation", e_b2_charge: "Laadvermogen, van het net", e_b2_discharge: "Ontlaadvermogen", e_b2_power: "Of: één sensor met teken (+ ontladen, - laden)", e_b2_coupling: "Ontlaadt naar", e_through_name: "Via (naam van de micro-omvormer)", e_through_power: "Uitgangsvermogen van de micro-omvormer (optioneel)", e_home_show_power: "Vermogen van het huis tonen",
     auto: "Automatisch",
   },
 };
@@ -406,6 +415,7 @@ function ieFlow(spec, watts, color, ceiling, opts) {
 // Sign conventions, after the inversion options are applied:
 //   grid    + import from the grid, - export to it
 //   battery + discharge to the home, - charge from it
+//   inverter + gives to the home, - draws from it (two_way only)
 
 function ieModel(hass, cfg, recent) {
   const c = cfg || {};
@@ -418,7 +428,7 @@ function ieModel(hass, cfg, recent) {
     });
     const own = sc.power_entity ? ieWatts(hass, sc.power_entity) : null;
     const w = sc.power_entity ? own : ieSum(panels.map((p) => p.w));
-    return { name: sc.name ? String(sc.name) : "", index: i, entity: sc.power_entity || "", panels, w };
+    return { name: sc.name ? String(sc.name) : "", index: i, entity: sc.power_entity || "", panels, count: ieCount(sc.count), w };
   });
 
   const hasSolar = !!(solarCfg.power_entity || strings.length);
@@ -433,7 +443,11 @@ function ieModel(hass, cfg, recent) {
   // dual and quad ones (APsystems DS3, Hoymiles HM-800) take two or four.
   const micro = solarCfg.microinverters === "string" ? "string" : solarCfg.microinverters ? "panel" : "";
   let invOut = inv.power_entity ? ieWatts(hass, inv.power_entity) : pv;
-  if (invOut !== null && invOut < 0) invOut = 0;
+  // An inverter with its own battery may also charge it from the mains: its
+  // power then keeps its sign, and the flow to the home turns round.
+  const twoWay = showInverter && !!inv.two_way && !!inv.power_entity;
+  if (invOut !== null && inv.invert) invOut = -invOut;
+  if (invOut !== null && invOut < 0 && !twoWay) invOut = 0;
 
   const g = c.grid || {};
   const hasGrid = !!(g.power_entity || g.import_entity || g.export_entity);
@@ -455,9 +469,13 @@ function ieModel(hass, cfg, recent) {
   let bat = b.power_entity ? ieWatts(hass, b.power_entity) : null;
   if (bat !== null && b.invert) bat = -bat;
   const soc = b.soc_entity ? ieNum(hass, b.soc_entity) : null;
-  // The reserve: a sensor or a number entity when given, else the fixed value.
-  let reserve = b.reserve_entity ? ieNum(hass, b.reserve_entity) : null;
-  if (reserve === null && b.reserve !== "" && b.reserve !== null && b.reserve !== undefined && Number.isFinite(+b.reserve)) reserve = +b.reserve;
+  const reserve = ieReserve(hass, b);
+
+  // A second battery, a portable station for instance: charged from the mains
+  // and giving back to the home, or into the inverter (its AC socket) through
+  // a microinverter of its own. One signed sensor, or one for each way.
+  const b2 = c.battery2 || {};
+  const hasBattery2 = !!(b2.power_entity || b2.soc_entity || b2.charge_entity || b2.discharge_entity);
 
   // A consumer may feed others (a UPS feeding the router and a mini PC): its
   // children hang from it, one level deep.
@@ -465,17 +483,44 @@ function ieModel(hass, cfg, recent) {
     const entity = ieEntityOf(x);
     const type = x && typeof x.type === "string" && /^[a-z0-9_]+$/.test(x.type) ? x.type : "generic";
     const kids = !key.includes("-") && x && Array.isArray(x.children) ? x.children.map((k, j) => [k, j]).filter(([k]) => ieEntityOf(k)).map(([k, j]) => consumerOf(k, `${key}-${j}`)) : [];
-    return { entity, key, name: ieNameOf(x), type, w: ieWatts(hass, entity), appliance: x && typeof x.appliance === "object" ? x.appliance : null, children: kids };
+    const fedBy = x && x.fed_by === "inverter" && showInverter ? "inverter" : x && x.fed_by === "battery2" && hasBattery2 ? "battery2" : "";
+    return { entity, key, fedBy, name: ieNameOf(x), type, w: ieWatts(hass, entity), appliance: x && typeof x.appliance === "object" ? x.appliance : null, children: kids };
   };
-  let consumers = (Array.isArray(c.consumers) ? c.consumers : []).map((x, i) => [x, i]).filter(([x]) => ieEntityOf(x)).map(([x, i]) => consumerOf(x, `c${i}`));
+  let all = (Array.isArray(c.consumers) ? c.consumers : []).map((x, i) => [x, i]).filter(([x]) => ieEntityOf(x)).map(([x, i]) => consumerOf(x, `c${i}`));
   // Only the consumers at work, when asked: below the threshold (or
   // unavailable) they leave the card, unless they were at work a moment ago
   // (the card passes those in recent, so a consumer on the edge does not
   // come and go with every reading). A consumer stays while one it feeds works.
+  // What the second battery's own outputs give, hidden consumers included.
+  const b2Loads = ieSum(all.filter((k) => k.fedBy === "battery2").map((k) => k.w)) || 0;
   const below = ieHideBelow(c);
   if (below !== null) {
     const working = (k) => (k.w !== null && k.w > below) || (recent && recent.has(k.key));
-    consumers = consumers.map((k) => ({ ...k, children: k.children.filter(working) })).filter((k) => working(k) || k.children.length);
+    all = all.map((k) => ({ ...k, children: k.children.filter(working) })).filter((k) => working(k) || k.children.length);
+  }
+  // Fed by the inverter or the second battery, a consumer stands beside it,
+  // and what it feeds follows it there.
+  const fedFrom = (src) => all.filter((k) => k.fedBy === src).flatMap((k) => [{ ...k, children: [] }, ...k.children]);
+  const invConsumers = fedFrom("inverter"), bat2Consumers = fedFrom("battery2");
+  const consumers = all.filter((k) => !k.fedBy);
+
+  let battery2 = null;
+  if (hasBattery2) {
+    let w = b2.power_entity ? ieWatts(hass, b2.power_entity) : null;
+    if (w !== null && b2.invert) w = -w;
+    let charge = w === null ? null : Math.max(0, -w), discharge = w === null ? null : Math.max(0, w);
+    if (b2.charge_entity) { const v = ieWatts(hass, b2.charge_entity); charge = v === null ? null : Math.abs(v); }
+    if (b2.discharge_entity) { const v = ieWatts(hass, b2.discharge_entity); discharge = v === null ? null : Math.abs(v); }
+    // What the battery itself gives (+) or takes (-): with a sensor for each
+    // way, mains power passing straight to its outputs is not a charge.
+    if (w === null && (charge !== null || discharge !== null)) w = (discharge || 0) + b2Loads - (charge || 0);
+    const th = b2.through && typeof b2.through === "object" ? b2.through : null;
+    const thW = th && th.power_entity ? ieWatts(hass, th.power_entity) : null;
+    battery2 = {
+      w, charge, discharge, toInverter: b2.coupling === "inverter" && showInverter,
+      soc: b2.soc_entity ? ieNum(hass, b2.soc_entity) : null, reserve: ieReserve(hass, b2),
+      through: th ? { name: ieNameOf(th), entity: th.power_entity || "", w: thW === null ? discharge : Math.abs(thW) } : null,
+    };
   }
 
   // The home: its own sensor when given, otherwise what comes in.
@@ -484,14 +529,29 @@ function ieModel(hass, cfg, recent) {
   if (h.power_entity) home = ieWatts(hass, h.power_entity);
   else {
     const viaHome = batteryOnInverter ? null : bat;
-    const parts = [hasSolar ? invOut : null, grid, viaHome];
+    const via2 = battery2 && (battery2.charge !== null || battery2.discharge !== null)
+      ? (battery2.toInverter ? 0 : battery2.discharge || 0) - (battery2.charge || 0) : null;
+    const parts = [hasSolar ? invOut : null, grid, viaHome, via2];
     if (parts.some((v) => v !== null)) {
-      home = Math.max(0, (invOut || 0) + (grid || 0) + (viaHome || 0));
+      home = Math.max(0, (invOut || 0) + (grid || 0) + (viaHome || 0) + (via2 || 0));
       homeComputed = true;
     }
   }
 
-  return { strings, hasSolar, pv, showInverter, invOut, hasGrid, grid, hasBattery, batteryOnInverter, bat, soc, reserve, consumers, home, homeComputed, micro, optimizers: !micro && !!solarCfg.optimizers };
+  return { strings, hasSolar, pv, showInverter, twoWay, invOut, hasGrid, grid, hasBattery, batteryOnInverter, bat, soc, reserve, battery2, consumers, invConsumers, bat2Consumers, home, homeComputed, micro, optimizers: !micro && !!solarCfg.optimizers };
+}
+
+// How many panels stand for a string given by its power alone, 0 when unsaid.
+function ieCount(v) {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n > 0 ? Math.min(40, n) : 0;
+}
+
+// The reserve: a sensor or a number entity when given, else the fixed value.
+function ieReserve(hass, b) {
+  const v = b.reserve_entity ? ieNum(hass, b.reserve_entity) : null;
+  if (v !== null) return v;
+  return b.reserve !== "" && b.reserve !== null && b.reserve !== undefined && Number.isFinite(+b.reserve) ? +b.reserve : null;
 }
 
 // The power under which consumers are hidden, or null to show them all.
@@ -516,6 +576,8 @@ function ieWatched(cfg) {
   add(g.power_entity); add(g.import_entity); add(g.export_entity);
   const b = c.battery || {};
   add(b.power_entity); add(b.soc_entity); add(b.reserve_entity);
+  const b2 = c.battery2 || {};
+  add(b2.power_entity); add(b2.charge_entity); add(b2.discharge_entity); add(b2.soc_entity); add(b2.reserve_entity); add((b2.through || {}).power_entity);
   add((c.home || {}).power_entity);
   for (const x of c.consumers || []) {
     add(ieEntityOf(x));
@@ -1535,10 +1597,10 @@ function ieLayout(model, cfg) {
   const houseX = 280 + ox, leftX = 70 + ox, rightX = 490 + ox, childX = rightX + IE_CHILD_W;
   // A string given only by its power, or a solar total alone, still gets a
   // few panels drawn: they stand for it and carry no value of their own.
-  let groups = model.strings.map((s) => ({ ...s, drawn: s.panels.length || 3, decorative: !s.panels.length }));
+  let groups = model.strings.map((s) => ({ ...s, drawn: s.panels.length || s.count || 3, decorative: !s.panels.length }));
   if (!groups.length && model.hasSolar) groups = [{ name: "", index: 0, entity: "", panels: [], w: model.pv, drawn: 4, decorative: true }];
 
-  const L = { view, groups: [], width: IE_W + ox + (chains ? IE_CHILD_W : 0) + (cmode === "columns" ? col2W : 0) + (light && model.consumers.length ? IE_LIGHT_EXTRA : 0), micro: !!model.micro, optimizers: !!model.optimizers, cmode, light, wrap };
+  const L = { view, groups: [], width: IE_W + ox + (chains ? IE_CHILD_W : 0) + (cmode === "columns" ? col2W : 0) + (light && (model.consumers.length || model.invConsumers.length) ? IE_LIGHT_EXTRA : 0), micro: !!model.micro, optimizers: !!model.optimizers, cmode, light, wrap };
   let solarBottom = 0;
   if (groups.length) {
     const G = groups.length;
@@ -1592,13 +1654,33 @@ function ieLayout(model, cfg) {
     L.battery = { x: leftX, y: by + 110 };
   } else if (model.hasGrid) L.grid = { x: leftX, y: by - 50 };
   else if (model.hasBattery) L.battery = { x: leftX, y: by - 50 };
+  // A second battery stands under the first, what its outputs feed under it,
+  // and the grid then goes below the house.
+  L.battery2 = null; L.bat2Consumers = []; L.through = null;
+  const b2 = model.battery2;
+  const feedStep = light ? IE_LIGHT_STEP : cmode === "compact" ? IE_COMPACT_STEP : IE_STEP;
+  if (b2) {
+    if (!onInv && model.hasBattery) L.battery.y = by - 100;
+    L.battery2 = { x: leftX, y: L.battery ? L.battery.y + 176 : by - 5 };
+    const y0 = L.battery2.y + 112 + 8 + (light ? 27 : 54);
+    L.bat2Consumers = model.bat2Consumers.map((_, i) => ({ x: leftX, y: y0 + i * feedStep, children: [] }));
+    if (model.hasGrid) {
+      const last = L.bat2Consumers[L.bat2Consumers.length - 1];
+      const under = !pylon ? 0 : last ? last.y + (light ? 30 : 112) + 4 : L.battery2.y + 106;
+      L.grid = { x: houseX, y: Math.max(by + 120, under) };
+    }
+    if (b2.through) L.through = b2.toInverter ? { x: leftX + 113, y: L.inv.y + 96 } : { x: leftX + 106, y: by - 42 };
+  }
   L.pylon = pylon && L.grid ? { x: 66, y: L.grid.y } : null;
 
   // Right: the consumers in a column centred on the house, kept below the
   // panels; the ones a consumer feeds stand in a second column beside it. In
   // two columns they alternate, half a step apart, so the flows to the second
   // column pass between the drawings of the first.
-  const minY = (L.groups.length ? solarBottom : 0) + 74;
+  let minY = (L.groups.length ? solarBottom : 0) + 74;
+  // What the inverter feeds itself stands level with it, above the others.
+  L.invConsumers = L.inv ? model.invConsumers.map((_, i) => ({ x: rightX, y: L.inv.y + i * feedStep, children: [] })) : [];
+  if (L.invConsumers.length) minY = Math.max(minY, L.invConsumers[L.invConsumers.length - 1].y + feedStep);
   if (cmode === "columns") {
     const stagger = light ? IE_LIGHT_STAGGER : IE_STAGGER;
     const right = (k) => {
@@ -1614,6 +1696,7 @@ function ieLayout(model, cfg) {
       let leftBottom = by + 52;
       if (L.grid) leftBottom = Math.max(leftBottom, L.grid.y + 112);
       if (L.battery) leftBottom = Math.max(leftBottom, L.battery.y + 112);
+      if (L.battery2) leftBottom = Math.max(leftBottom, L.battery2.y + 112, ...L.bat2Consumers.map((q) => q.y + (light ? 30 : 112)));
       const perRow = light ? 2 : 3, colW = light ? 200 : 130;
       const rowStep = below + 18 + ext, y0 = leftBottom + 18 + ext;
       const n = model.consumers.length;
@@ -1650,7 +1733,8 @@ function ieLayout(model, cfg) {
   const bottoms = [by + 52];
   if (L.grid) bottoms.push(L.grid.y + 54 + 58);
   if (L.battery) bottoms.push(L.battery.y + 54 + 58);
-  for (const k of L.consumers) {
+  if (L.battery2) bottoms.push(L.battery2.y + 54 + 58);
+  for (const k of [...L.consumers, ...L.invConsumers, ...L.bat2Consumers]) {
     bottoms.push(k.y + cBottom);
     for (const ch of k.children) bottoms.push(ch.y + cBottom);
   }
@@ -2027,24 +2111,35 @@ class IllustratedEnergyFlowCard extends HTMLElement {
     else if (G && !L.inv && m.pv !== null && m.pv >= 1) svg += lbl(L.house.x - 12, invTop - 4, `${t("solar")} ${fmt(m.pv)}`, "", "end");
 
     if (L.inv) {
-      const invOn = m.invOut !== null && m.invOut > 1;
-      svg += ieFlow(ieLine(L.inv.x, L.inv.y + 36, L.inv.x, L.house.top - 6), m.invOut, IE_COLORS.solar, rated, fo);
+      const draws = m.invOut !== null && m.invOut < 0; // two_way: charging from the mains
+      const feeds = m.invConsumers.some((k) => k.w !== null && k.w > 1);
+      // With a battery of its own, it works as long as anything goes through.
+      const invOn = (m.invOut !== null && Math.abs(m.invOut) > 1) || (m.twoWay && ((m.pv || 0) > 1 || Math.abs(m.bat || 0) > 1)) || feeds;
+      let out = ieLine(L.inv.x, L.inv.y + 36, L.inv.x, L.house.top - 6);
+      if (draws) out = ieReverse(out);
+      svg += ieFlow(out, m.invOut, draws ? IE_COLORS.import : IE_COLORS.solar, rated, fo);
       svg += lbl(L.inv.x + 10, L.inv.y + 36 + 26, fmt(m.invOut), "", "start");
       const invEntity = (c.inverter && c.inverter.power_entity) || (c.solar && c.solar.power_entity) || "";
       svg += `<g${hit(invEntity)}${dimOn && !invOn ? ' class="dim"' : ""}>${ieInverter(L.inv.x, L.inv.y, invOn, animate)}</g>`;
       // With the battery beside it, the inverter's name goes to its right.
-      if (L.battery && m.batteryOnInverter) svg += lbl(L.inv.x + 38, L.inv.y + 4, t("inverter"), "light", "start");
-      else svg += lbl(L.inv.x - 42, L.inv.y + 4, t("inverter"), "light", "end");
+      // Above the line to what it feeds, when it feeds something itself.
+      const invName = (c.inverter && c.inverter.name) || t("inverter");
+      if (L.invConsumers.length) svg += lbl(L.inv.x + 38, L.inv.y - 14, invName, "light", "start");
+      else if (L.battery && m.batteryOnInverter) svg += lbl(L.inv.x + 38, L.inv.y + 4, invName, "light", "start");
+      else svg += lbl(L.inv.x - 42, L.inv.y + 4, invName, "light", "end");
     }
 
     /* ---- grid, battery, consumers ---- */
     if (L.grid) {
       const a = { x: L.grid.x + 50, y: L.grid.y }, b = { x: L.house.left - 2, y: L.house.by - 40 };
-      let spec = ieCubic(a.x, a.y, a.x + 70, a.y, b.x - 50, b.y, b.x, b.y);
+      // Below the house, it goes up beside the labels into its right side.
+      let spec = L.battery2
+        ? ieCubic(a.x - 22, a.y - 10, a.x + 34, a.y - 14, L.house.right + 30, L.house.by - 8, L.house.right + 2, L.house.by - 10)
+        : ieCubic(a.x, a.y, a.x + 70, a.y, b.x - 50, b.y, b.x, b.y);
       if (m.grid !== null && m.grid < 0) spec = ieReverse(spec);
       const color = m.grid !== null && m.grid < 0 ? IE_COLORS.export : IE_COLORS.import;
       svg += ieFlow(spec, m.grid, color, rated, fo);
-      if (m.grid !== null && Math.abs(m.grid) >= 1) svg += lbl((a.x + b.x) / 2, (a.y + b.y) / 2 - 8, `${t(m.grid < 0 ? "export" : "import")} ${fmt(m.grid)}`);
+      if (!L.battery2 && m.grid !== null && Math.abs(m.grid) >= 1) svg += lbl((a.x + b.x) / 2, (a.y + b.y) / 2 - 8, `${t(m.grid < 0 ? "export" : "import")} ${fmt(m.grid)}`);
       if (L.pylon) {
         let ps = ieLine(L.pylon.x + 34, L.grid.y + 10, L.grid.x - 40, L.grid.y + 10);
         if (m.grid !== null && m.grid < 0) ps = ieReverse(ps);
@@ -2060,6 +2155,42 @@ class IllustratedEnergyFlowCard extends HTMLElement {
       if (m.bat !== null && Math.abs(m.bat) >= 1) svg += lbl((a.x + b.x) / 2, (a.y + b.y) / 2 + 16, `${t(m.bat > 0 ? "discharging" : "charging")} ${fmt(m.bat)}`);
     }
     const half = L.consumerHalf || 54;
+    if (L.battery2) {
+      // In from the home's mains on the lower side, out on the upper one, to
+      // the inverter or the home, through its own microinverter if it has one.
+      const q = m.battery2, x = L.battery2.x + 46, y = L.battery2.y;
+      const cin = { x: L.house.left - 2, y: L.house.by - 10 };
+      svg += ieFlow(ieCubic(cin.x, cin.y, cin.x - 50, cin.y, x + 50, y + 26, x, y + 26), q.charge, IE_COLORS.charge, rated, fo);
+      if (q.charge !== null && q.charge >= 1) svg += lbl((cin.x + x) / 2, (cin.y + y + 26) / 2 + 20, fmt(q.charge));
+      const to = q.toInverter ? { x: L.inv.x - 22, y: L.inv.y + 36 } : { x: L.house.left - 2, y: L.house.by - 34 };
+      const up = (p) => (q.toInverter ? ieCubic(p.x, p.y, p.x + 34, p.y, to.x, to.y + 34, to.x, to.y) : ieCubic(p.x, p.y, p.x + 20, p.y, to.x - 20, to.y, to.x, to.y));
+      const on = q.discharge !== null && q.discharge >= 1;
+      if (L.through) {
+        const h = L.through, w = q.through.w;
+        svg += ieFlow(ieCubic(x, y - 6, x + 28, y - 6, h.x - 46, h.y + 5, h.x - 18, h.y + 5), q.discharge, IE_COLORS.discharge, rated, fo);
+        svg += ieFlow(up({ x: h.x + 18, y: h.y + 5 }), w, IE_COLORS.discharge, rated, fo);
+        svg += `<g${hit(q.through.entity)}>${ieMicro(h.x, h.y, w !== null && w >= 1, animate, false, 34)}</g>`;
+        if (q.through.name) svg += lbl(h.x, h.y - 7, q.through.name, "light");
+        if (w !== null && w >= 1) svg += lbl(h.x, h.y + 25, fmt(w));
+      } else {
+        svg += ieFlow(up({ x, y: y - 6 }), q.discharge, IE_COLORS.discharge, rated, fo);
+        if (on) svg += lbl((x + to.x) / 2 - 10, (y - 6 + to.y) / 2 - 8, fmt(q.discharge));
+      }
+    }
+    // What the inverter and the second battery feed themselves.
+    const fedFlow = (spec, cm) => {
+      const idle = !(cm.w !== null && cm.w > ieOnW(cm.type));
+      svg += `<g${dimOn && idle ? ' class="dim"' : ""}>${ieFlow(spec, cm.w, IE_COLORS.load, rated, fo)}</g>`;
+    };
+    L.invConsumers.forEach((p, i) => {
+      const a = { x: L.inv.x + 32, y: L.inv.y + 8 }, b = { x: p.x - half, y: p.y };
+      fedFlow(ieCubic(a.x, a.y, a.x + 60, a.y, b.x - 46, b.y, b.x, b.y), m.invConsumers[i]);
+    });
+    L.bat2Consumers.forEach((p, i) => {
+      // Out of its left side and down, clear of its labels.
+      const x0 = L.battery2.x - 40, y0 = L.battery2.y + 34, x1 = L.battery2.x - 63, bx = p.x - (L.light ? half : 46);
+      fedFlow(ieChain(ieCubic(x0, y0, x1 + 4, y0, x1, y0 + 4, x1, y0 + 18), ieLine(x1, y0 + 18, x1, p.y - 14), ieCubic(x1, p.y - 14, x1, p.y - 3, x1 + 3, p.y, bx, p.y)), m.bat2Consumers[i]);
+    });
     if (L.trunkX) {
       for (const g of ieSharedFlows(L, m.consumers.map((cm) => ({ w: cm.w, idle: !(cm.w !== null && cm.w > ieOnW(cm.type)) })))) {
         svg += `<g${dimOn && g.idle ? ' class="dim"' : ""}>${ieFlow(g.spec, g.w, IE_COLORS.load, rated, { ...fo, min: 1 })}</g>`;
@@ -2094,7 +2225,7 @@ class IllustratedEnergyFlowCard extends HTMLElement {
     const homeEntity = (c.home && c.home.power_entity) || "";
     svg += `<g${hit(homeEntity)}>${ieHouse(L.house.x, L.house.by, m.home === null ? 0 : m.home / rated)}</g>`;
     svg += lbl(L.house.x, L.house.by + 22, (c.home && c.home.name) || t("home"), "nm");
-    svg += lbl(L.house.x, L.house.by + 40, fmt(m.home), "big");
+    if (!(c.home && c.home.show_power === false)) svg += lbl(L.house.x, L.house.by + 40, fmt(m.home), "big");
     svg += `</svg>`;
 
     /* ---- the nodes drawn by HA Appliance Card ---- */
@@ -2112,15 +2243,15 @@ class IllustratedEnergyFlowCard extends HTMLElement {
       const sub = m.grid === null ? t("unavailable") : still ? "" : t(exp ? "export" : "import");
       nodes += node(L.grid, html, g.name || t("grid"), fmt(m.grid), sub, g.power_entity || g.import_entity || g.export_entity, still);
     }
-    if (L.battery) {
-      const b = c.battery || {};
-      const mode = m.bat === null && m.soc === null ? "unav" : m.bat !== null && m.bat < -1 ? "charging" : m.bat !== null && m.bat > 1 ? "discharging" : m.soc !== null && m.soc >= 99 ? "full" : "idle";
-      const reserve = m.reserve;
-      const html = D.bat.draw("", { battery: { layout: "wall", level: m.soc, reserve, mode, low: m.soc !== null && reserve !== null && m.soc <= reserve } });
+    const batteryNode = (pos, b, w, soc, reserve) => {
+      const mode = w === null && soc === null ? "unav" : w !== null && w < -1 ? "charging" : w !== null && w > 1 ? "discharging" : soc !== null && soc >= 99 ? "full" : "idle";
+      const html = D.bat.draw("", { battery: { layout: b.drawing, level: soc, reserve, mode, low: soc !== null && reserve !== null && soc <= reserve } });
       const state = mode === "charging" ? t("charging") : mode === "discharging" ? t("discharging") : mode === "unav" ? t("unavailable") : t("idle");
-      const sub = m.soc !== null ? `${Math.round(m.soc)} % · ${state}` : state;
-      nodes += node(L.battery, html, b.name || t("battery"), fmt(m.bat), sub, b.power_entity || b.soc_entity, mode === "idle" || mode === "full");
-    }
+      const sub = soc !== null ? `${Math.round(soc)} % · ${state}` : state;
+      return node(pos, html, b.name || t("battery"), fmt(w), sub, b.power_entity || b.soc_entity || b.charge_entity || b.discharge_entity, mode === "idle" || mode === "full");
+    };
+    if (L.battery) nodes += batteryNode(L.battery, c.battery || {}, m.bat, m.soc, m.reserve);
+    if (L.battery2) nodes += batteryNode(L.battery2, c.battery2 || {}, m.battery2.w, m.battery2.soc, m.battery2.reserve);
     // A consumer is drawn by HA Appliance Card when it is installed, as that
     // card draws it on its own page; otherwise by the drawings copied here.
     const acReady = typeof customElements !== "undefined" && !!customElements.get("ha-appliance-card");
@@ -2155,7 +2286,9 @@ class IllustratedEnergyFlowCard extends HTMLElement {
       nodes += consumerNode(p, cm, cm.key);
       p.children.forEach((q, j) => { nodes += consumerNode(q, cm.children[j], cm.children[j].key); });
     });
-    const types = m.consumers.flatMap((k) => [k.type, ...k.children.map((x) => x.type)]);
+    L.invConsumers.forEach((p, i) => { nodes += consumerNode(p, m.invConsumers[i], m.invConsumers[i].key); });
+    L.bat2Consumers.forEach((p, i) => { nodes += consumerNode(p, m.bat2Consumers[i], m.bat2Consumers[i].key); });
+    const types = [...m.consumers, ...m.invConsumers, ...m.bat2Consumers].flatMap((k) => [k.type, ...k.children.map((x) => x.type)]);
     if (!acReady && types.some((x) => x !== "generic" && x !== IE_PRINTER_TYPE) && !this._acWait && typeof customElements !== "undefined" && customElements.whenDefined) {
       this._acWait = true;
       customElements.whenDefined("ha-appliance-card").then(() => { this._sig = null; if (this._hass) this._render(); });
@@ -2238,7 +2371,7 @@ function ieCounts(cfg) {
 function ieToForm(cfg, counts) {
   const c = cfg || {};
   const n = counts || ieCounts(c);
-  const g = c.grid || {}, s = c.solar || {}, inv = c.inverter || {}, b = c.battery || {}, h = c.home || {};
+  const g = c.grid || {}, s = c.solar || {}, inv = c.inverter || {}, b = c.battery || {}, b2 = c.battery2 || {}, th = b2.through || {}, h = c.home || {};
   const d = {
     title: c.title || "", language: c.language || "auto", flow_style: c.flow_style || "arrows",
     animate: c.animate !== false, dim_inactive: c.dim_inactive !== false, clickable: c.clickable !== false,
@@ -2250,7 +2383,14 @@ function ieToForm(cfg, counts) {
     inverter: inv.show !== false, inverter_power: inv.power_entity || "",
     battery_power: b.power_entity || "", battery_invert: !!b.invert, battery_soc: b.soc_entity || "",
     battery_coupling: b.coupling === "inverter" ? "inverter" : "home",
-    battery_reserve: b.reserve === undefined || b.reserve === null ? "" : b.reserve, battery_reserve_entity: b.reserve_entity || "", battery_name: b.name || "",
+    battery_reserve: b.reserve === undefined || b.reserve === null ? "" : b.reserve, battery_reserve_entity: b.reserve_entity || "", battery_name: b.name || "", battery_drawing: b.drawing === "station" ? "station" : "wall",
+    inverter_name: inv.name || "", inverter_two_way: !!inv.two_way, inverter_invert: !!inv.invert,
+    battery2_name: b2.name || "", battery2_drawing: b2.drawing === "station" ? "station" : "wall",
+    battery2_power: b2.power_entity || "", battery2_invert: !!b2.invert, battery2_charge: b2.charge_entity || "", battery2_discharge: b2.discharge_entity || "",
+    battery2_soc: b2.soc_entity || "", battery2_coupling: b2.coupling === "inverter" ? "inverter" : "home",
+    battery2_reserve: b2.reserve === undefined || b2.reserve === null ? "" : b2.reserve, battery2_reserve_entity: b2.reserve_entity || "",
+    battery2_through_name: th.name || "", battery2_through_power: th.power_entity || "",
+    home_show_power: h.show_power !== false,
     home_power: h.power_entity || "", home_name: h.name || "",
     strings_count: n.strings, consumers_count: n.consumers,
     consumers_layout: IE_CONSUMER_LAYOUTS.includes(c.consumers_layout) ? c.consumers_layout : "auto",
@@ -2262,6 +2402,7 @@ function ieToForm(cfg, counts) {
     const st = strings[i] || {};
     d[`s${i + 1}_name`] = st.name || "";
     d[`s${i + 1}_power`] = st.power_entity || "";
+    d[`s${i + 1}_count`] = ieCount(st.count) || "";
     d[`s${i + 1}_panels`] = (Array.isArray(st.panels) ? st.panels : []).map(ieEntityOf).filter(Boolean);
   }
   const flat = ieFlatConsumers(c);
@@ -2271,7 +2412,7 @@ function ieToForm(cfg, counts) {
     d[`c${i + 1}_entity`] = ieEntityOf(x);
     d[`c${i + 1}_type`] = (x && x.type) || "generic";
     d[`c${i + 1}_name`] = ieNameOf(x);
-    d[`c${i + 1}_fed`] = String(f.fed || 0);
+    d[`c${i + 1}_fed`] = f.fed ? String(f.fed) : IE_FED_BY.includes(x && x.fed_by) ? x.fed_by : "0";
     const at = flat[i] ? ieSiblings(c, i) : null;
     d[`c${i + 1}_pos`] = String(at ? at.idx + 1 : 1);
     d[`c${i + 1}_appliance`] = x && typeof x.appliance === "object" && x.appliance ? x.appliance : {};
@@ -2301,7 +2442,7 @@ function ieFromForm(d, prev) {
 
   const section = (key, build) => {
     const o = build({ ...(p[key] || {}) });
-    const meaningful = Object.keys(o).some((k) => !["invert", "show", "meter", "view", "pylon", "coupling", "microinverters", "optimizers"].includes(k) || (k === "show" && o.show === false));
+    const meaningful = Object.keys(o).some((k) => !["invert", "show", "meter", "view", "pylon", "coupling", "microinverters", "optimizers", "two_way", "drawing", "show_power"].includes(k) || (["show", "show_power"].includes(k) && o[k] === false));
     if (meaningful) out[key] = o;
     else delete out[key];
   };
@@ -2330,6 +2471,7 @@ function ieFromForm(d, prev) {
       set(prevStr, "name", d[`s${i + 1}_name`]);
       set(prevStr, "power_entity", d[`s${i + 1}_power`]);
       set(prevStr, "panels", panels);
+      set(prevStr, "count", ieCount(d[`s${i + 1}_count`]) || "");
       if (prevStr.name || prevStr.power_entity || prevStr.panels) strings.push(prevStr);
     }
     set(s, "strings", strings);
@@ -2339,6 +2481,9 @@ function ieFromForm(d, prev) {
   section("inverter", (v) => {
     if (d.inverter === false) v.show = false; else delete v.show;
     set(v, "power_entity", d.inverter_power);
+    set(v, "name", d.inverter_name);
+    if (d.inverter_two_way) v.two_way = true; else delete v.two_way;
+    if (d.inverter_invert) v.invert = true; else delete v.invert;
     return v;
   });
 
@@ -2349,11 +2494,28 @@ function ieFromForm(d, prev) {
     set(b, "reserve", d.battery_reserve === "" || d.battery_reserve === null || d.battery_reserve === undefined ? "" : Number(d.battery_reserve));
     set(b, "reserve_entity", d.battery_reserve_entity);
     set(b, "name", d.battery_name);
+    if (d.battery_drawing === "station") b.drawing = "station"; else delete b.drawing;
+    return b;
+  });
+
+  section("battery2", (b) => {
+    set(b, "power_entity", d.battery2_power); set(b, "charge_entity", d.battery2_charge); set(b, "discharge_entity", d.battery2_discharge);
+    set(b, "soc_entity", d.battery2_soc);
+    if (d.battery2_invert) b.invert = true; else delete b.invert;
+    if (d.battery2_coupling === "inverter") b.coupling = "inverter"; else delete b.coupling;
+    set(b, "reserve", d.battery2_reserve === "" || d.battery2_reserve === null || d.battery2_reserve === undefined ? "" : Number(d.battery2_reserve));
+    set(b, "reserve_entity", d.battery2_reserve_entity);
+    set(b, "name", d.battery2_name);
+    if (d.battery2_drawing === "station") b.drawing = "station"; else delete b.drawing;
+    const th = { ...(b.through || {}) };
+    set(th, "name", d.battery2_through_name); set(th, "power_entity", d.battery2_through_power);
+    set(b, "through", th);
     return b;
   });
 
   section("home", (h) => {
     set(h, "power_entity", d.home_power); set(h, "name", d.home_name);
+    if (d.home_show_power === false) h.show_power = false; else delete h.show_power;
     return h;
   });
 
@@ -2373,6 +2535,7 @@ function ieFromForm(d, prev) {
     set(old, "appliance", d[`c${i + 1}_appliance`]);
     const fed = Number(d[`c${i + 1}_fed`]) || 0;
     const parent = fed && fed - 1 < i ? topAt.get(fed) : null;
+    if (!parent && IE_FED_BY.includes(d[`c${i + 1}_fed`])) old.fed_by = d[`c${i + 1}_fed`]; else delete old.fed_by;
     if (parent) (parent.children = parent.children || []).push(old);
     else {
       tops.push(old);
@@ -2434,12 +2597,16 @@ function ieSchema(hass, lang, data) {
       txt(`s${i}_name`, t("e_name")),
       ent(`s${i}_panels`, power, t("e_panels"), true),
       ent(`s${i}_power`, power, t("e_string_power")),
+      num(`s${i}_count`, t("e_string_panels"), 1, 40, 1),
     ]));
   }
   // A type typed in YAML that the list lacks is added as it is, so the
   // choice shows its translated name (a free-text select would show the code).
   const typeOptions = (cur) => [...IE_CONSUMER_TYPES, ...(cur && !IE_CONSUMER_TYPES.includes(cur) ? [cur] : [])].map((v) => ({ value: v, label: IE_CONSUMER_TYPES.includes(v) ? t(v) : v }));
-  const fedOf = (i) => String(data[`c${i}_fed`] || "0");
+  // On the inverter or the second battery, a consumer is still one of the
+  // config's own list: it counts with those of the home.
+  const fedOf = (i) => { const v = String(data[`c${i}_fed`] || "0"); return IE_FED_BY.includes(v) ? "0" : v; };
+  const hasB2 = !!(data.battery2_power || data.battery2_charge || data.battery2_discharge || data.battery2_soc);
   const siblings = (i) => {
     if (!data[`c${i}_entity`]) return 0;
     let k = 0;
@@ -2450,9 +2617,12 @@ function ieSchema(hass, lang, data) {
   for (let i = 1; i <= nC; i++) {
     // A consumer is fed by the home, or by one of the consumers above it
     // that is itself fed by the home.
+    const cur = String(data[`c${i}_fed`] || "0");
     const feeds = [{ value: "0", label: t("e_none") }];
+    if (data.inverter !== false || cur === "inverter") feeds.push({ value: "inverter", label: data.inverter_name || t("inverter") });
+    if (hasB2 || cur === "battery2") feeds.push({ value: "battery2", label: data.battery2_name || t("e_battery2") });
     for (let j = 1; j < i; j++) {
-      if (String(data[`c${j}_fed`] || "0") !== "0") continue;
+      if (fedOf(j) !== "0") continue;
       feeds.push({ value: String(j), label: data[`c${j}_name`] || `${t("e_consumer", { n: j })}` });
     }
     const name = data[`c${i}_name`] || (data[`c${i}_entity`] ? t(data[`c${i}_type`] || "generic") : "");
@@ -2465,6 +2635,7 @@ function ieSchema(hass, lang, data) {
     ]));
   }
 
+  const drawings = IE_BATTERY_LAYOUTS.map((v) => ({ value: v, label: t(`e_drawing_${v}`) }));
   return [
     exp(t("e_general"), [
       txt("title", t("e_title")),
@@ -2493,6 +2664,8 @@ function ieSchema(hass, lang, data) {
       ent("solar_power", power, t("e_solar_power")),
       sel("panel_device", t("e_panel_device"), [{ value: "none", label: t("e_pd_none") }, { value: "micro", label: t("e_pd_micro") }, { value: "micro_string", label: t("e_pd_micro_string") }, { value: "optim", label: t("e_pd_optim") }]),
       grid2([bool("inverter", t("e_inverter")), ent("inverter_power", power, t("e_inverter_power"))]),
+      grid2([bool("inverter_two_way", t("e_two_way")), bool("inverter_invert", t("e_invert"))]),
+      txt("inverter_name", t("e_inverter_name")),
       num("strings_count", t("e_strings_count"), 0, IE_MAX_STRINGS, 1),
       ...strings,
     ]),
@@ -2504,8 +2677,18 @@ function ieSchema(hass, lang, data) {
       ]),
       ent("battery_reserve_entity", pctSet, t("e_battery_reserve_entity")),
       grid2([bool("battery_invert", t("e_invert")), txt("battery_name", t("e_name"))]),
+      sel("battery_drawing", t("e_drawing"), drawings),
     ]),
-    exp(t("e_home"), [grid2([ent("home_power", power, t("e_home_power")), txt("home_name", t("e_name"))])]),
+    exp(t("e_battery2"), [
+      grid2([txt("battery2_name", t("e_name")), sel("battery2_drawing", t("e_drawing"), drawings)]),
+      grid2([ent("battery2_charge", power, t("e_b2_charge")), ent("battery2_discharge", power, t("e_b2_discharge"))]),
+      grid2([ent("battery2_power", power, t("e_b2_power")), bool("battery2_invert", t("e_invert"))]),
+      grid2([ent("battery2_soc", pct, t("e_battery_soc")), num("battery2_reserve", t("e_battery_reserve"), 0, 100, 1)]),
+      ent("battery2_reserve_entity", pctSet, t("e_battery_reserve_entity")),
+      sel("battery2_coupling", t("e_b2_coupling"), [{ value: "home", label: t("e_none") }, { value: "inverter", label: data.inverter_name || t("inverter") }]),
+      grid2([txt("battery2_through_name", t("e_through_name")), ent("battery2_through_power", power, t("e_through_power"))]),
+    ]),
+    exp(t("e_home"), [grid2([ent("home_power", power, t("e_home_power")), txt("home_name", t("e_name"))]), bool("home_show_power", t("e_home_show_power"))]),
     exp(t("e_consumers"), [
       grid2([
         num("consumers_count", t("e_consumers_count"), 0, IE_MAX_CONSUMERS, 1),
@@ -2587,7 +2770,7 @@ class IllustratedEnergyFlowCardEditor extends HTMLElement {
       }
     };
     back(this._stashC, was.consumers, counts.consumers, "c", ["entity", "type", "name", "fed", "appliance"], ["entity"]);
-    back(this._stashS, was.strings, counts.strings, "s", ["name", "power", "panels"], ["name", "power", "panels"]);
+    back(this._stashS, was.strings, counts.strings, "s", ["name", "power", "panels", "count"], ["name", "power", "panels"]);
     this._counts = counts;
     // A string brought back keeps its named panels.
     let prev = this._config;

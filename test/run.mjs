@@ -22,6 +22,7 @@ check("card listed in the card picker", (globalThis.customCards || []).some((c) 
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const S = (v, unit = "W") => ({ state: String(v), attributes: { unit_of_measurement: unit } });
+const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
 const hassOf = (states, lang = "en") => ({ states, language: lang, locale: { language: lang } });
 const base = {
   "sensor.p1": S(300), "sensor.p2": S(280), "sensor.p3": S(90),
@@ -821,6 +822,120 @@ const draw = (config, states = base, lang = "en") => {
   const none = run(14, () => 0, { consumers_layout: "wrap" });
   check("shared line: still when nothing works", none.trunk.length, 0);
   check("shared line: no broken number", /NaN|undefined/.test(none.h + top.h), false);
+}
+
+// ── An inverter with its battery, and a second battery behind it ─────────────
+{
+  const c = {
+    solar: { power_entity: "sensor.pv", strings: [{ name: "A", panels: ["sensor.a"] }, { name: "B", panels: ["sensor.b"] }] },
+    inverter: { name: "Hybrid", power_entity: "sensor.ac", two_way: true },
+    battery: { name: "Own battery", power_entity: "sensor.bt", invert: true, soc_entity: "sensor.soc", coupling: "inverter" },
+    battery2: { name: "Station", drawing: "station", coupling: "inverter", soc_entity: "sensor.soc2", reserve: 45, charge_entity: "sensor.chg", discharge_entity: "sensor.dis", through: { name: "Micro", power_entity: "sensor.mi" } },
+    home: { show_power: false },
+    consumers: [
+      { entity: "sensor.router", name: "Router", fed_by: "inverter" },
+      { entity: "sensor.plug1", name: "Plug one" },
+      { entity: "sensor.heat", name: "Heater", fed_by: "battery2" },
+      { entity: "sensor.plug2", name: "Plug two" },
+    ],
+  };
+  const st = (o) => ({ "sensor.pv": S(40), "sensor.a": S(21), "sensor.b": S(19), "sensor.ac": S(0), "sensor.bt": S(40), "sensor.soc": S(23, "%"), "sensor.soc2": S(70, "%"), "sensor.chg": S(0), "sensor.dis": S(0), "sensor.mi": S(0), "sensor.router": S(6), "sensor.plug1": S(19), "sensor.plug2": S(9), "sensor.heat": S(0), ...o });
+  const model = (o, cc = c) => Card.computeModel(hassOf(st(o)), cc);
+
+  let m = model({});
+  check("own battery, sign inverted: charging", m.bat, -40);
+  check("consumers: those of the home only", m.consumers.map((k) => k.name).join(), "Plug one,Plug two");
+  check("consumers: one on the inverter", m.invConsumers.map((k) => k.name).join(), "Router");
+  check("consumers: one on the second battery", m.bat2Consumers.map((k) => k.name).join(), "Heater");
+  check("consumers keep their place in the config as key", m.bat2Consumers[0].key, "c2");
+
+  m = model({ "sensor.ac": S(-1030) });
+  check("two-way inverter: draws from the mains", m.invOut, -1030);
+  check("one-way inverter: never below zero", model({ "sensor.ac": S(-1030) }, { ...c, inverter: { power_entity: "sensor.ac" } }).invOut, 0);
+  check("inverter: sign inverted", model({ "sensor.ac": S(-300) }, { ...c, inverter: { power_entity: "sensor.ac", invert: true } }).invOut, 300);
+
+  m = model({ "sensor.chg": S(2222), "sensor.heat": S(2200) });
+  check("mains power passing through the station is not a charge", m.battery2.w, -22);
+  m = model({ "sensor.dis": S(211), "sensor.mi": S(200) });
+  check("second battery: discharge", m.battery2.w, 211);
+  check("its microinverter gives its own output", m.battery2.through.w, 200);
+  check("without its sensor, the discharge", model({ "sensor.dis": S(211) }, { ...c, battery2: { ...c.battery2, through: { name: "Micro" } } }).battery2.through.w, 211);
+  const signed = (v, extra) => model({ "sensor.x": S(v) }, { ...c, battery2: { power_entity: "sensor.x", ...extra } }).battery2;
+  check("one signed sensor: - charges", `${signed(-300).charge}/${signed(-300).discharge}`, "300/0");
+  check("one signed sensor, inverted", signed(-300, { invert: true }).discharge, 300);
+
+  // With a meter, the home is what is left once the station has charged.
+  const g = { ...c, grid: { power_entity: "sensor.g" } };
+  check("home = grid + inverter - station charge", model({ "sensor.g": S(700), "sensor.ac": S(100), "sensor.chg": S(500) }, g).home, 300);
+  check("home: a discharge into the inverter is not counted twice", model({ "sensor.g": S(100), "sensor.ac": S(200), "sensor.dis": S(211) }, g).home, 300);
+  check("home: a discharge into the home is", model({ "sensor.g": S(100), "sensor.ac": S(0), "sensor.dis": S(200) }, { ...g, battery2: { ...c.battery2, coupling: "home" } }).home, 300);
+
+  for (const empty of [{}, null, { power_entity: "" }]) check(`grid left empty (${JSON.stringify(empty)}): no grid`, model({}, { ...c, grid: empty }).hasGrid, false);
+  check("fed_by battery2 without one: the home's", model({}, { ...c, battery2: undefined }).consumers.length, 3);
+  check("fed_by inverter without one: the home's", model({}, { ...c, solar: undefined }).consumers.some((k) => k.name === "Router"), true);
+
+  // Nodes never land on each other, whatever the layout.
+  for (const style of ["light", "drawn"]) for (const lay of ["auto", "columns", "compact", "wrap"]) for (const grid of [undefined, { power_entity: "sensor.g" }, { power_entity: "sensor.g", pylon: true }]) {
+    const cc = { ...c, style, consumers_layout: lay, grid };
+    const L = Card.computeLayout(model({ "sensor.g": S(100) }, cc), cc);
+    const light = style === "light";
+    const box = (p, k) => ({ l: p.x - (light && k ? 52 : 50), r: p.x + (light && k ? 100 : 50), t: p.y - (light && k ? 27 : 50), b: p.y + (light && k ? 27 : lay === "compact" && k ? 80 : 100) });
+    const boxes = [L.battery, L.battery2, L.grid, L.pylon && { x: 66, y: L.pylon.y }].filter(Boolean).map((p) => box(p)).concat([...L.consumers, ...L.invConsumers, ...L.bat2Consumers].map((p) => box(p, true)));
+    boxes.push({ l: L.house.left, r: L.house.right, t: L.house.top, b: L.house.by + 44 });
+    let hits = 0;
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => { if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) hits++; }));
+    check(`no overlap: ${style}, ${lay}, ${grid ? (grid.pylon ? "pylon" : "grid") : "no grid"}`, hits, 0);
+    check(`everything fits: ${style}, ${lay}, ${grid ? (grid.pylon ? "pylon" : "grid") : "no grid"}`, Math.max(...boxes.map((b) => b.b)) <= L.height, true);
+  }
+
+  {
+    const cc = { ...c, style: "drawn", grid: { power_entity: "sensor.g", pylon: true } };
+    const L = Card.computeLayout(model({ "sensor.g": S(100) }, cc), cc);
+    check("the pylon's cable runs under what the station feeds", L.grid.y + 10 > L.bat2Consumers[0].y + 112, true);
+  }
+
+  const html = draw(c, st({ "sensor.dis": S(211), "sensor.mi": S(200), "sensor.ac": S(-1030) }));
+  contains("the inverter takes its name", html, "Hybrid");
+  contains("the microinverter takes its name", html, "Micro");
+  contains("the station is drawn as a station", html, "bat-l-station");
+  contains("the other battery stays on its wall", html, "bat-l-wall");
+  contains("what the inverter feeds is drawn", html, "Router");
+  check("no broken number", /NaN|undefined|null/.test(html), false);
+  const up = draw({ ...c, animate: false }, st({ "sensor.ac": S(-1030) })), down = draw({ ...c, animate: false }, st({ "sensor.ac": S(1030) }));
+  contains("drawing from the mains: grey arrowheads, pointing up", up, 'fill="#8e9aaf" transform="translate(280');
+  contains("  rotated to the inverter", up, "rotate(-90");
+  check("giving to the home: none of them grey", down.includes('fill="#8e9aaf"'), false);
+  check("home power hidden on request", draw(c, st({ "sensor.ac": S(777) })).split("777 W").length, draw({ ...c, home: {} }, st({ "sensor.ac": S(777) })).split("777 W").length - 1);
+
+  // The card redraws when one of the new entities moves.
+  const k = new Card(); k.setConfig(c); k.hass = hassOf(st({}));
+  const a0 = k._wrap.innerHTML; k.hass = hassOf(st({ "sensor.mi": S(333), "sensor.dis": S(0) }));
+  check("redraws on the microinverter's sensor", k._wrap.innerHTML !== a0, true);
+
+  // The editor gives back what it read.
+  const full = { type: "custom:illustrated-energy-flow-card", ...c };
+  const back = Editor.fromForm(Editor.toForm(full), full);
+  check("editor: the whole config survives a round trip", JSON.stringify(sorted(back)), JSON.stringify(sorted(full)));
+  const fresh = Editor.fromForm(Editor.toForm(full), {});
+  check("editor: and is written in full from the form", JSON.stringify(sorted(fresh.battery2)) + JSON.stringify(fresh.consumers.map((x) => x.fed_by || "")), JSON.stringify(sorted(c.battery2)) + '["inverter","","battery2",""]');
+  const off = Editor.fromForm({ ...Editor.toForm(full), c1_fed: "0" }, full);
+  check("editor: back to the home drops fed_by", "fed_by" in off.consumers[0], false);
+  check("editor: an old config gains no key", "battery2" in Editor.fromForm(Editor.toForm(cfg), cfg), false);
+  const sch = JSON.stringify(Editor.schema(hassOf(st({})), "en", Editor.toForm(full)));
+  contains("editor: Fed by offers the inverter by its name", sch, '{"value":"inverter","label":"Hybrid"}');
+  contains("editor: Fed by offers the second battery by its name", sch, '{"value":"battery2","label":"Station"}');
+}
+
+// ── A string known by its total alone, with its number of panels ─────────────
+{
+  const of = (count) => ({ solar: { strings: [{ name: "2 x 400 W", power_entity: "sensor.mppt2", ...(count === undefined ? {} : { count }) }] } });
+  const drawn = (c) => Card.computeLayout(Card.computeModel(hassOf(base), c), c).groups[0].drawn;
+  check("string by its power: 3 panels, as before", drawn(of()), 3);
+  check("string by its power: the number asked", drawn(of(2)), 2);
+  for (const bad of [0, -2, "x", null]) check(`string by its power: ${bad} is ignored`, drawn(of(bad)), 3);
+  check("panels with their sensors win over count", drawn({ solar: { strings: [{ panels: ["sensor.p1"], count: 5 }] } }), 1);
+  check("editor: count survives a round trip", Editor.fromForm(Editor.toForm(of(2)), {}).solar.strings[0].count, 2);
+  check("editor: no count added to an old string", "count" in Editor.fromForm(Editor.toForm(of()), of()).solar.strings[0], false);
 }
 
 report();

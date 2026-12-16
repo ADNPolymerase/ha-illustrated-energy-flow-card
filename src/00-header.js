@@ -3,7 +3,7 @@
 // panel, string by string or as a total.
 // https://github.com/ADNPolymerase/ha-illustrated-energy-flow-card
 
-const IE_VERSION = "0.8.0";
+const IE_VERSION = "0.9.0";
 const IE_TAG = "illustrated-energy-flow-card";
 const IE_EDITOR_TAG = "illustrated-energy-flow-card-editor";
 
@@ -41,6 +41,9 @@ const IE_PRINTER_TYPE = "printer";
 // Power above which a printer drawn from its plug alone is printing (W).
 const IE_PRINTING_W = 50;
 const IE_METERS = ["box", "linky", "dome"];
+// What a consumer hangs from when it is not the home: the sockets of the
+// inverter, or the outputs of the second battery.
+const IE_FED_BY = ["inverter", "battery2"];
 const IE_CONSUMER_LAYOUTS = ["auto", "column", "columns", "compact", "wrap"];
 // "drawn": the consumers drawn full size; "light": drawn at half size,
 // their name and power beside them, closer together.

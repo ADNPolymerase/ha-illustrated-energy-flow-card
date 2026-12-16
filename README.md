@@ -26,6 +26,8 @@ An energy flow card whose nodes are **drawn, animated devices** instead of icons
 - **Named consumers**: any of the 72 drawings of [HA Appliance Card](https://github.com/ADNPolymerase/ha-appliance-card) (washing machine, 3D printer, fridge, router, UPS...) when it is installed, otherwise an EV charger, a heat pump, a water heater or a smart plug. A consumer can feed others (a UPS feeding the router and a mini PC).
 - **Microinverters or optimisers**: a small box under each panel, and no central inverter with microinverters.
 - **Battery on the inverter** (hybrid inverters, a PowerStream on its station) or on the home.
+- **A second battery**, a portable station for instance: charged from the mains, giving back to the home or into the inverter through its own microinverter.
+- **An inverter with its own battery** (an EcoFlow STREAM for instance): it can draw from the mains too, and feed devices from its own sockets.
 - **Utility pylon** in front of the meter, optional.
 - **The home is computed** when you have no consumption sensor (solar + grid + battery).
 - The flow speed follows the power; branches without power fade out.
@@ -80,23 +82,30 @@ consumers:
 | `grid.invert` | `false` | Invert the sign |
 | `grid.meter` | `box` | `box`, `linky` or `dome` |
 | `grid.pylon` | `false` | Draw a utility pylon in front of the meter |
-| `solar.strings` | | List of strings: `name`, `panels` (entity ids or `{entity, name}`), `power_entity` |
+| `solar.strings` | | List of strings: `name`, `panels` (entity ids or `{entity, name}`), `power_entity`, `count` (how many panels to draw when the string only has its power, 3 otherwise) |
 | `solar.power_entity` | sum of strings | Total solar power, shown under the inverter, or above the house with microinverters |
 | `solar.view` | `panel` | `panel`, `string` or `total` |
 | `solar.microinverters` | `false` | `true`: one microinverter under each panel, no central inverter. `string`: one under each string, for the dual and quad ones (APsystems DS3, Hoymiles HM-800) |
 | `solar.optimizers` | `false` | One optimiser under each panel |
 | `inverter.show` | `true` | Draw the inverter between the panels and the home |
 | `inverter.power_entity` | solar total | Inverter output |
+| `inverter.name` | | Its name |
+| `inverter.two_way` | `false` | It also draws from the mains (to charge its battery): positive gives to the home, negative draws from it. Without it, a negative power reads as 0 |
+| `inverter.invert` | `false` | Invert the sign |
 | `battery.power_entity` | | Battery power, signed: positive discharges, negative charges |
 | `battery.invert` | `false` | Invert the sign |
 | `battery.soc_entity` | | State of charge (%) |
 | `battery.reserve` | | Reserve shown on the battery's gauge (%) |
 | `battery.reserve_entity` | | The reserve read from a sensor or a number entity (%), instead of the fixed value |
 | `battery.coupling` | `home` | `home`, or `inverter` for a battery on the inverter's DC side |
+| `battery.drawing` | `wall` | `wall`, or `station` for a portable station |
+| `battery2` | | A second battery, see [below](#a-second-battery) |
 | `home.power_entity` | computed | Home consumption |
+| `home.show_power` | `true` | `false` hides the figure under the house, when nothing measures it |
 | `consumers` | | List: `entity`, `name`, `type`, `appliance`, `children` |
 | `consumers[].type` | `generic` | Any HA Appliance Card type (`washer`, `printer_3d`, `filament_dryer`, `fridge`, `network`, `ups`, `lamp`, `christmas_tree`, `canister_vacuum`, `camera`...), or `ev_charger`, `heat_pump`, `water_heater`, `generic` without it. `printer` is drawn by HA Printer Card. A `lamp` is lit from 1 W (its colour: `appliance.light_color`), a `christmas_tree` from 2 W. A `camera` is on from 0.5 W; give its `camera.*` entity as `appliance.state_entity` to show motion and recording |
 | `consumers[].appliance` | | Extra options for the card that draws it: HA Appliance Card (`state_entity` for a drawing that follows an on/off state...), or HA Printer Card for a `printer` (`entity` for its status sensor, `printer_type`, `state_map`, `printing_watts`). Without a status sensor, a printer is ready while its plug draws power and printing above 50 W |
+| `consumers[].fed_by` | `home` | `inverter` for a device on the inverter's own socket, `battery2` for one on the second battery's output. It stands beside what feeds it, and is not counted with the home's |
 | `consumers[].children` | | Consumers fed by this one (one level) |
 | `consumers_hide_below` | | Hide the consumers drawing this power or less (W), and the unavailable ones. A consumer that stops stays two minutes, one feeding another at work stays. Empty: all shown |
 | `consumers_layout` | `auto` | `column`, `columns` (two staggered columns, much less tall), `compact` (smaller drawings, closer together), or `wrap` (two columns, then the rest in rows under the grid and the house, where the card is empty, all fed by one line that branches out: about half as tall with many consumers). `auto` takes two columns past three consumers, one column when a consumer feeds others |
@@ -113,6 +122,59 @@ consumers:
 | `title` | | Card title |
 
 Every `name` is optional; `grid`, `battery` and `home` also take one.
+
+## A second battery
+
+For a balcony system such as an EcoFlow STREAM (panels, inverter and battery in one box) with a portable station behind it: the station charges from a wall socket, and gives back into the STREAM's AC socket through a microinverter.
+
+![An inverter with its battery and a portable station](https://raw.githubusercontent.com/ADNPolymerase/ha-illustrated-energy-flow-card/main/docs/screenshot-battery2.png)
+
+```yaml
+type: custom:illustrated-energy-flow-card
+solar:
+  strings:
+    - name: Panel 1
+      panels: [sensor.stream_pv_1]
+    - name: Panel 2
+      panels: [sensor.stream_pv_2]
+inverter:
+  name: STREAM
+  power_entity: sensor.stream_grid_connection_power  # + to the home, - from the mains
+  two_way: true
+battery:
+  coupling: inverter
+  power_entity: sensor.stream_battery_power
+  invert: true                                       # the STREAM reports + while charging
+  soc_entity: sensor.stream_battery_level
+battery2:
+  name: Power station
+  drawing: station
+  soc_entity: sensor.station_level
+  charge_entity: sensor.station_ac_in_power          # from the mains
+  discharge_entity: sensor.station_to_inverter_power
+  coupling: inverter
+  through:                                           # its microinverter
+    name: Microinverter
+    power_entity: sensor.microinverter_output_power
+consumers:
+  - entity: sensor.router_power
+    type: network
+    fed_by: inverter                                 # on the STREAM's socket
+  - entity: sensor.station_ac_out_power
+    name: Heater
+    type: space_heater
+    fed_by: battery2                                 # on the station's output
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `battery2.name`, `soc_entity`, `reserve`, `reserve_entity`, `drawing` | | As for `battery` |
+| `battery2.charge_entity` / `discharge_entity` | | One positive sensor for each way. The figure under the station is then what its battery takes or gives: mains power passing straight to its outputs is not a charge |
+| `battery2.power_entity`, `invert` | | Instead: one signed sensor, positive discharges |
+| `battery2.coupling` | `home` | Where it discharges: `home`, or `inverter` for the inverter's AC socket |
+| `battery2.through` | | Draws the microinverter it discharges through: `name`, `power_entity` (its output, the discharge otherwise) |
+
+With a grid meter, the computed home leaves out what charges the second battery.
 
 ## Sensors per panel
 

@@ -4,6 +4,7 @@
 // Sign conventions, after the inversion options are applied:
 //   grid    + import from the grid, - export to it
 //   battery + discharge to the home, - charge from it
+//   inverter + gives to the home, - draws from it (two_way only)
 
 function ieModel(hass, cfg, recent) {
   const c = cfg || {};
@@ -16,7 +17,7 @@ function ieModel(hass, cfg, recent) {
     });
     const own = sc.power_entity ? ieWatts(hass, sc.power_entity) : null;
     const w = sc.power_entity ? own : ieSum(panels.map((p) => p.w));
-    return { name: sc.name ? String(sc.name) : "", index: i, entity: sc.power_entity || "", panels, w };
+    return { name: sc.name ? String(sc.name) : "", index: i, entity: sc.power_entity || "", panels, count: ieCount(sc.count), w };
   });
 
   const hasSolar = !!(solarCfg.power_entity || strings.length);
@@ -31,7 +32,11 @@ function ieModel(hass, cfg, recent) {
   // dual and quad ones (APsystems DS3, Hoymiles HM-800) take two or four.
   const micro = solarCfg.microinverters === "string" ? "string" : solarCfg.microinverters ? "panel" : "";
   let invOut = inv.power_entity ? ieWatts(hass, inv.power_entity) : pv;
-  if (invOut !== null && invOut < 0) invOut = 0;
+  // An inverter with its own battery may also charge it from the mains: its
+  // power then keeps its sign, and the flow to the home turns round.
+  const twoWay = showInverter && !!inv.two_way && !!inv.power_entity;
+  if (invOut !== null && inv.invert) invOut = -invOut;
+  if (invOut !== null && invOut < 0 && !twoWay) invOut = 0;
 
   const g = c.grid || {};
   const hasGrid = !!(g.power_entity || g.import_entity || g.export_entity);
@@ -53,9 +58,13 @@ function ieModel(hass, cfg, recent) {
   let bat = b.power_entity ? ieWatts(hass, b.power_entity) : null;
   if (bat !== null && b.invert) bat = -bat;
   const soc = b.soc_entity ? ieNum(hass, b.soc_entity) : null;
-  // The reserve: a sensor or a number entity when given, else the fixed value.
-  let reserve = b.reserve_entity ? ieNum(hass, b.reserve_entity) : null;
-  if (reserve === null && b.reserve !== "" && b.reserve !== null && b.reserve !== undefined && Number.isFinite(+b.reserve)) reserve = +b.reserve;
+  const reserve = ieReserve(hass, b);
+
+  // A second battery, a portable station for instance: charged from the mains
+  // and giving back to the home, or into the inverter (its AC socket) through
+  // a microinverter of its own. One signed sensor, or one for each way.
+  const b2 = c.battery2 || {};
+  const hasBattery2 = !!(b2.power_entity || b2.soc_entity || b2.charge_entity || b2.discharge_entity);
 
   // A consumer may feed others (a UPS feeding the router and a mini PC): its
   // children hang from it, one level deep.
@@ -63,17 +72,44 @@ function ieModel(hass, cfg, recent) {
     const entity = ieEntityOf(x);
     const type = x && typeof x.type === "string" && /^[a-z0-9_]+$/.test(x.type) ? x.type : "generic";
     const kids = !key.includes("-") && x && Array.isArray(x.children) ? x.children.map((k, j) => [k, j]).filter(([k]) => ieEntityOf(k)).map(([k, j]) => consumerOf(k, `${key}-${j}`)) : [];
-    return { entity, key, name: ieNameOf(x), type, w: ieWatts(hass, entity), appliance: x && typeof x.appliance === "object" ? x.appliance : null, children: kids };
+    const fedBy = x && x.fed_by === "inverter" && showInverter ? "inverter" : x && x.fed_by === "battery2" && hasBattery2 ? "battery2" : "";
+    return { entity, key, fedBy, name: ieNameOf(x), type, w: ieWatts(hass, entity), appliance: x && typeof x.appliance === "object" ? x.appliance : null, children: kids };
   };
-  let consumers = (Array.isArray(c.consumers) ? c.consumers : []).map((x, i) => [x, i]).filter(([x]) => ieEntityOf(x)).map(([x, i]) => consumerOf(x, `c${i}`));
+  let all = (Array.isArray(c.consumers) ? c.consumers : []).map((x, i) => [x, i]).filter(([x]) => ieEntityOf(x)).map(([x, i]) => consumerOf(x, `c${i}`));
   // Only the consumers at work, when asked: below the threshold (or
   // unavailable) they leave the card, unless they were at work a moment ago
   // (the card passes those in recent, so a consumer on the edge does not
   // come and go with every reading). A consumer stays while one it feeds works.
+  // What the second battery's own outputs give, hidden consumers included.
+  const b2Loads = ieSum(all.filter((k) => k.fedBy === "battery2").map((k) => k.w)) || 0;
   const below = ieHideBelow(c);
   if (below !== null) {
     const working = (k) => (k.w !== null && k.w > below) || (recent && recent.has(k.key));
-    consumers = consumers.map((k) => ({ ...k, children: k.children.filter(working) })).filter((k) => working(k) || k.children.length);
+    all = all.map((k) => ({ ...k, children: k.children.filter(working) })).filter((k) => working(k) || k.children.length);
+  }
+  // Fed by the inverter or the second battery, a consumer stands beside it,
+  // and what it feeds follows it there.
+  const fedFrom = (src) => all.filter((k) => k.fedBy === src).flatMap((k) => [{ ...k, children: [] }, ...k.children]);
+  const invConsumers = fedFrom("inverter"), bat2Consumers = fedFrom("battery2");
+  const consumers = all.filter((k) => !k.fedBy);
+
+  let battery2 = null;
+  if (hasBattery2) {
+    let w = b2.power_entity ? ieWatts(hass, b2.power_entity) : null;
+    if (w !== null && b2.invert) w = -w;
+    let charge = w === null ? null : Math.max(0, -w), discharge = w === null ? null : Math.max(0, w);
+    if (b2.charge_entity) { const v = ieWatts(hass, b2.charge_entity); charge = v === null ? null : Math.abs(v); }
+    if (b2.discharge_entity) { const v = ieWatts(hass, b2.discharge_entity); discharge = v === null ? null : Math.abs(v); }
+    // What the battery itself gives (+) or takes (-): with a sensor for each
+    // way, mains power passing straight to its outputs is not a charge.
+    if (w === null && (charge !== null || discharge !== null)) w = (discharge || 0) + b2Loads - (charge || 0);
+    const th = b2.through && typeof b2.through === "object" ? b2.through : null;
+    const thW = th && th.power_entity ? ieWatts(hass, th.power_entity) : null;
+    battery2 = {
+      w, charge, discharge, toInverter: b2.coupling === "inverter" && showInverter,
+      soc: b2.soc_entity ? ieNum(hass, b2.soc_entity) : null, reserve: ieReserve(hass, b2),
+      through: th ? { name: ieNameOf(th), entity: th.power_entity || "", w: thW === null ? discharge : Math.abs(thW) } : null,
+    };
   }
 
   // The home: its own sensor when given, otherwise what comes in.
@@ -82,14 +118,29 @@ function ieModel(hass, cfg, recent) {
   if (h.power_entity) home = ieWatts(hass, h.power_entity);
   else {
     const viaHome = batteryOnInverter ? null : bat;
-    const parts = [hasSolar ? invOut : null, grid, viaHome];
+    const via2 = battery2 && (battery2.charge !== null || battery2.discharge !== null)
+      ? (battery2.toInverter ? 0 : battery2.discharge || 0) - (battery2.charge || 0) : null;
+    const parts = [hasSolar ? invOut : null, grid, viaHome, via2];
     if (parts.some((v) => v !== null)) {
-      home = Math.max(0, (invOut || 0) + (grid || 0) + (viaHome || 0));
+      home = Math.max(0, (invOut || 0) + (grid || 0) + (viaHome || 0) + (via2 || 0));
       homeComputed = true;
     }
   }
 
-  return { strings, hasSolar, pv, showInverter, invOut, hasGrid, grid, hasBattery, batteryOnInverter, bat, soc, reserve, consumers, home, homeComputed, micro, optimizers: !micro && !!solarCfg.optimizers };
+  return { strings, hasSolar, pv, showInverter, twoWay, invOut, hasGrid, grid, hasBattery, batteryOnInverter, bat, soc, reserve, battery2, consumers, invConsumers, bat2Consumers, home, homeComputed, micro, optimizers: !micro && !!solarCfg.optimizers };
+}
+
+// How many panels stand for a string given by its power alone, 0 when unsaid.
+function ieCount(v) {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n > 0 ? Math.min(40, n) : 0;
+}
+
+// The reserve: a sensor or a number entity when given, else the fixed value.
+function ieReserve(hass, b) {
+  const v = b.reserve_entity ? ieNum(hass, b.reserve_entity) : null;
+  if (v !== null) return v;
+  return b.reserve !== "" && b.reserve !== null && b.reserve !== undefined && Number.isFinite(+b.reserve) ? +b.reserve : null;
 }
 
 // The power under which consumers are hidden, or null to show them all.
@@ -114,6 +165,8 @@ function ieWatched(cfg) {
   add(g.power_entity); add(g.import_entity); add(g.export_entity);
   const b = c.battery || {};
   add(b.power_entity); add(b.soc_entity); add(b.reserve_entity);
+  const b2 = c.battery2 || {};
+  add(b2.power_entity); add(b2.charge_entity); add(b2.discharge_entity); add(b2.soc_entity); add(b2.reserve_entity); add((b2.through || {}).power_entity);
   add((c.home || {}).power_entity);
   for (const x of c.consumers || []) {
     add(ieEntityOf(x));

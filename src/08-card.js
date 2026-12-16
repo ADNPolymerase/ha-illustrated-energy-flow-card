@@ -60,10 +60,10 @@ function ieLayout(model, cfg) {
   const houseX = 280 + ox, leftX = 70 + ox, rightX = 490 + ox, childX = rightX + IE_CHILD_W;
   // A string given only by its power, or a solar total alone, still gets a
   // few panels drawn: they stand for it and carry no value of their own.
-  let groups = model.strings.map((s) => ({ ...s, drawn: s.panels.length || 3, decorative: !s.panels.length }));
+  let groups = model.strings.map((s) => ({ ...s, drawn: s.panels.length || s.count || 3, decorative: !s.panels.length }));
   if (!groups.length && model.hasSolar) groups = [{ name: "", index: 0, entity: "", panels: [], w: model.pv, drawn: 4, decorative: true }];
 
-  const L = { view, groups: [], width: IE_W + ox + (chains ? IE_CHILD_W : 0) + (cmode === "columns" ? col2W : 0) + (light && model.consumers.length ? IE_LIGHT_EXTRA : 0), micro: !!model.micro, optimizers: !!model.optimizers, cmode, light, wrap };
+  const L = { view, groups: [], width: IE_W + ox + (chains ? IE_CHILD_W : 0) + (cmode === "columns" ? col2W : 0) + (light && (model.consumers.length || model.invConsumers.length) ? IE_LIGHT_EXTRA : 0), micro: !!model.micro, optimizers: !!model.optimizers, cmode, light, wrap };
   let solarBottom = 0;
   if (groups.length) {
     const G = groups.length;
@@ -117,13 +117,33 @@ function ieLayout(model, cfg) {
     L.battery = { x: leftX, y: by + 110 };
   } else if (model.hasGrid) L.grid = { x: leftX, y: by - 50 };
   else if (model.hasBattery) L.battery = { x: leftX, y: by - 50 };
+  // A second battery stands under the first, what its outputs feed under it,
+  // and the grid then goes below the house.
+  L.battery2 = null; L.bat2Consumers = []; L.through = null;
+  const b2 = model.battery2;
+  const feedStep = light ? IE_LIGHT_STEP : cmode === "compact" ? IE_COMPACT_STEP : IE_STEP;
+  if (b2) {
+    if (!onInv && model.hasBattery) L.battery.y = by - 100;
+    L.battery2 = { x: leftX, y: L.battery ? L.battery.y + 176 : by - 5 };
+    const y0 = L.battery2.y + 112 + 8 + (light ? 27 : 54);
+    L.bat2Consumers = model.bat2Consumers.map((_, i) => ({ x: leftX, y: y0 + i * feedStep, children: [] }));
+    if (model.hasGrid) {
+      const last = L.bat2Consumers[L.bat2Consumers.length - 1];
+      const under = !pylon ? 0 : last ? last.y + (light ? 30 : 112) + 4 : L.battery2.y + 106;
+      L.grid = { x: houseX, y: Math.max(by + 120, under) };
+    }
+    if (b2.through) L.through = b2.toInverter ? { x: leftX + 113, y: L.inv.y + 96 } : { x: leftX + 106, y: by - 42 };
+  }
   L.pylon = pylon && L.grid ? { x: 66, y: L.grid.y } : null;
 
   // Right: the consumers in a column centred on the house, kept below the
   // panels; the ones a consumer feeds stand in a second column beside it. In
   // two columns they alternate, half a step apart, so the flows to the second
   // column pass between the drawings of the first.
-  const minY = (L.groups.length ? solarBottom : 0) + 74;
+  let minY = (L.groups.length ? solarBottom : 0) + 74;
+  // What the inverter feeds itself stands level with it, above the others.
+  L.invConsumers = L.inv ? model.invConsumers.map((_, i) => ({ x: rightX, y: L.inv.y + i * feedStep, children: [] })) : [];
+  if (L.invConsumers.length) minY = Math.max(minY, L.invConsumers[L.invConsumers.length - 1].y + feedStep);
   if (cmode === "columns") {
     const stagger = light ? IE_LIGHT_STAGGER : IE_STAGGER;
     const right = (k) => {
@@ -139,6 +159,7 @@ function ieLayout(model, cfg) {
       let leftBottom = by + 52;
       if (L.grid) leftBottom = Math.max(leftBottom, L.grid.y + 112);
       if (L.battery) leftBottom = Math.max(leftBottom, L.battery.y + 112);
+      if (L.battery2) leftBottom = Math.max(leftBottom, L.battery2.y + 112, ...L.bat2Consumers.map((q) => q.y + (light ? 30 : 112)));
       const perRow = light ? 2 : 3, colW = light ? 200 : 130;
       const rowStep = below + 18 + ext, y0 = leftBottom + 18 + ext;
       const n = model.consumers.length;
@@ -175,7 +196,8 @@ function ieLayout(model, cfg) {
   const bottoms = [by + 52];
   if (L.grid) bottoms.push(L.grid.y + 54 + 58);
   if (L.battery) bottoms.push(L.battery.y + 54 + 58);
-  for (const k of L.consumers) {
+  if (L.battery2) bottoms.push(L.battery2.y + 54 + 58);
+  for (const k of [...L.consumers, ...L.invConsumers, ...L.bat2Consumers]) {
     bottoms.push(k.y + cBottom);
     for (const ch of k.children) bottoms.push(ch.y + cBottom);
   }
@@ -552,24 +574,35 @@ class IllustratedEnergyFlowCard extends HTMLElement {
     else if (G && !L.inv && m.pv !== null && m.pv >= 1) svg += lbl(L.house.x - 12, invTop - 4, `${t("solar")} ${fmt(m.pv)}`, "", "end");
 
     if (L.inv) {
-      const invOn = m.invOut !== null && m.invOut > 1;
-      svg += ieFlow(ieLine(L.inv.x, L.inv.y + 36, L.inv.x, L.house.top - 6), m.invOut, IE_COLORS.solar, rated, fo);
+      const draws = m.invOut !== null && m.invOut < 0; // two_way: charging from the mains
+      const feeds = m.invConsumers.some((k) => k.w !== null && k.w > 1);
+      // With a battery of its own, it works as long as anything goes through.
+      const invOn = (m.invOut !== null && Math.abs(m.invOut) > 1) || (m.twoWay && ((m.pv || 0) > 1 || Math.abs(m.bat || 0) > 1)) || feeds;
+      let out = ieLine(L.inv.x, L.inv.y + 36, L.inv.x, L.house.top - 6);
+      if (draws) out = ieReverse(out);
+      svg += ieFlow(out, m.invOut, draws ? IE_COLORS.import : IE_COLORS.solar, rated, fo);
       svg += lbl(L.inv.x + 10, L.inv.y + 36 + 26, fmt(m.invOut), "", "start");
       const invEntity = (c.inverter && c.inverter.power_entity) || (c.solar && c.solar.power_entity) || "";
       svg += `<g${hit(invEntity)}${dimOn && !invOn ? ' class="dim"' : ""}>${ieInverter(L.inv.x, L.inv.y, invOn, animate)}</g>`;
       // With the battery beside it, the inverter's name goes to its right.
-      if (L.battery && m.batteryOnInverter) svg += lbl(L.inv.x + 38, L.inv.y + 4, t("inverter"), "light", "start");
-      else svg += lbl(L.inv.x - 42, L.inv.y + 4, t("inverter"), "light", "end");
+      // Above the line to what it feeds, when it feeds something itself.
+      const invName = (c.inverter && c.inverter.name) || t("inverter");
+      if (L.invConsumers.length) svg += lbl(L.inv.x + 38, L.inv.y - 14, invName, "light", "start");
+      else if (L.battery && m.batteryOnInverter) svg += lbl(L.inv.x + 38, L.inv.y + 4, invName, "light", "start");
+      else svg += lbl(L.inv.x - 42, L.inv.y + 4, invName, "light", "end");
     }
 
     /* ---- grid, battery, consumers ---- */
     if (L.grid) {
       const a = { x: L.grid.x + 50, y: L.grid.y }, b = { x: L.house.left - 2, y: L.house.by - 40 };
-      let spec = ieCubic(a.x, a.y, a.x + 70, a.y, b.x - 50, b.y, b.x, b.y);
+      // Below the house, it goes up beside the labels into its right side.
+      let spec = L.battery2
+        ? ieCubic(a.x - 22, a.y - 10, a.x + 34, a.y - 14, L.house.right + 30, L.house.by - 8, L.house.right + 2, L.house.by - 10)
+        : ieCubic(a.x, a.y, a.x + 70, a.y, b.x - 50, b.y, b.x, b.y);
       if (m.grid !== null && m.grid < 0) spec = ieReverse(spec);
       const color = m.grid !== null && m.grid < 0 ? IE_COLORS.export : IE_COLORS.import;
       svg += ieFlow(spec, m.grid, color, rated, fo);
-      if (m.grid !== null && Math.abs(m.grid) >= 1) svg += lbl((a.x + b.x) / 2, (a.y + b.y) / 2 - 8, `${t(m.grid < 0 ? "export" : "import")} ${fmt(m.grid)}`);
+      if (!L.battery2 && m.grid !== null && Math.abs(m.grid) >= 1) svg += lbl((a.x + b.x) / 2, (a.y + b.y) / 2 - 8, `${t(m.grid < 0 ? "export" : "import")} ${fmt(m.grid)}`);
       if (L.pylon) {
         let ps = ieLine(L.pylon.x + 34, L.grid.y + 10, L.grid.x - 40, L.grid.y + 10);
         if (m.grid !== null && m.grid < 0) ps = ieReverse(ps);
@@ -585,6 +618,42 @@ class IllustratedEnergyFlowCard extends HTMLElement {
       if (m.bat !== null && Math.abs(m.bat) >= 1) svg += lbl((a.x + b.x) / 2, (a.y + b.y) / 2 + 16, `${t(m.bat > 0 ? "discharging" : "charging")} ${fmt(m.bat)}`);
     }
     const half = L.consumerHalf || 54;
+    if (L.battery2) {
+      // In from the home's mains on the lower side, out on the upper one, to
+      // the inverter or the home, through its own microinverter if it has one.
+      const q = m.battery2, x = L.battery2.x + 46, y = L.battery2.y;
+      const cin = { x: L.house.left - 2, y: L.house.by - 10 };
+      svg += ieFlow(ieCubic(cin.x, cin.y, cin.x - 50, cin.y, x + 50, y + 26, x, y + 26), q.charge, IE_COLORS.charge, rated, fo);
+      if (q.charge !== null && q.charge >= 1) svg += lbl((cin.x + x) / 2, (cin.y + y + 26) / 2 + 20, fmt(q.charge));
+      const to = q.toInverter ? { x: L.inv.x - 22, y: L.inv.y + 36 } : { x: L.house.left - 2, y: L.house.by - 34 };
+      const up = (p) => (q.toInverter ? ieCubic(p.x, p.y, p.x + 34, p.y, to.x, to.y + 34, to.x, to.y) : ieCubic(p.x, p.y, p.x + 20, p.y, to.x - 20, to.y, to.x, to.y));
+      const on = q.discharge !== null && q.discharge >= 1;
+      if (L.through) {
+        const h = L.through, w = q.through.w;
+        svg += ieFlow(ieCubic(x, y - 6, x + 28, y - 6, h.x - 46, h.y + 5, h.x - 18, h.y + 5), q.discharge, IE_COLORS.discharge, rated, fo);
+        svg += ieFlow(up({ x: h.x + 18, y: h.y + 5 }), w, IE_COLORS.discharge, rated, fo);
+        svg += `<g${hit(q.through.entity)}>${ieMicro(h.x, h.y, w !== null && w >= 1, animate, false, 34)}</g>`;
+        if (q.through.name) svg += lbl(h.x, h.y - 7, q.through.name, "light");
+        if (w !== null && w >= 1) svg += lbl(h.x, h.y + 25, fmt(w));
+      } else {
+        svg += ieFlow(up({ x, y: y - 6 }), q.discharge, IE_COLORS.discharge, rated, fo);
+        if (on) svg += lbl((x + to.x) / 2 - 10, (y - 6 + to.y) / 2 - 8, fmt(q.discharge));
+      }
+    }
+    // What the inverter and the second battery feed themselves.
+    const fedFlow = (spec, cm) => {
+      const idle = !(cm.w !== null && cm.w > ieOnW(cm.type));
+      svg += `<g${dimOn && idle ? ' class="dim"' : ""}>${ieFlow(spec, cm.w, IE_COLORS.load, rated, fo)}</g>`;
+    };
+    L.invConsumers.forEach((p, i) => {
+      const a = { x: L.inv.x + 32, y: L.inv.y + 8 }, b = { x: p.x - half, y: p.y };
+      fedFlow(ieCubic(a.x, a.y, a.x + 60, a.y, b.x - 46, b.y, b.x, b.y), m.invConsumers[i]);
+    });
+    L.bat2Consumers.forEach((p, i) => {
+      // Out of its left side and down, clear of its labels.
+      const x0 = L.battery2.x - 40, y0 = L.battery2.y + 34, x1 = L.battery2.x - 63, bx = p.x - (L.light ? half : 46);
+      fedFlow(ieChain(ieCubic(x0, y0, x1 + 4, y0, x1, y0 + 4, x1, y0 + 18), ieLine(x1, y0 + 18, x1, p.y - 14), ieCubic(x1, p.y - 14, x1, p.y - 3, x1 + 3, p.y, bx, p.y)), m.bat2Consumers[i]);
+    });
     if (L.trunkX) {
       for (const g of ieSharedFlows(L, m.consumers.map((cm) => ({ w: cm.w, idle: !(cm.w !== null && cm.w > ieOnW(cm.type)) })))) {
         svg += `<g${dimOn && g.idle ? ' class="dim"' : ""}>${ieFlow(g.spec, g.w, IE_COLORS.load, rated, { ...fo, min: 1 })}</g>`;
@@ -619,7 +688,7 @@ class IllustratedEnergyFlowCard extends HTMLElement {
     const homeEntity = (c.home && c.home.power_entity) || "";
     svg += `<g${hit(homeEntity)}>${ieHouse(L.house.x, L.house.by, m.home === null ? 0 : m.home / rated)}</g>`;
     svg += lbl(L.house.x, L.house.by + 22, (c.home && c.home.name) || t("home"), "nm");
-    svg += lbl(L.house.x, L.house.by + 40, fmt(m.home), "big");
+    if (!(c.home && c.home.show_power === false)) svg += lbl(L.house.x, L.house.by + 40, fmt(m.home), "big");
     svg += `</svg>`;
 
     /* ---- the nodes drawn by HA Appliance Card ---- */
@@ -637,15 +706,15 @@ class IllustratedEnergyFlowCard extends HTMLElement {
       const sub = m.grid === null ? t("unavailable") : still ? "" : t(exp ? "export" : "import");
       nodes += node(L.grid, html, g.name || t("grid"), fmt(m.grid), sub, g.power_entity || g.import_entity || g.export_entity, still);
     }
-    if (L.battery) {
-      const b = c.battery || {};
-      const mode = m.bat === null && m.soc === null ? "unav" : m.bat !== null && m.bat < -1 ? "charging" : m.bat !== null && m.bat > 1 ? "discharging" : m.soc !== null && m.soc >= 99 ? "full" : "idle";
-      const reserve = m.reserve;
-      const html = D.bat.draw("", { battery: { layout: "wall", level: m.soc, reserve, mode, low: m.soc !== null && reserve !== null && m.soc <= reserve } });
+    const batteryNode = (pos, b, w, soc, reserve) => {
+      const mode = w === null && soc === null ? "unav" : w !== null && w < -1 ? "charging" : w !== null && w > 1 ? "discharging" : soc !== null && soc >= 99 ? "full" : "idle";
+      const html = D.bat.draw("", { battery: { layout: b.drawing, level: soc, reserve, mode, low: soc !== null && reserve !== null && soc <= reserve } });
       const state = mode === "charging" ? t("charging") : mode === "discharging" ? t("discharging") : mode === "unav" ? t("unavailable") : t("idle");
-      const sub = m.soc !== null ? `${Math.round(m.soc)} % · ${state}` : state;
-      nodes += node(L.battery, html, b.name || t("battery"), fmt(m.bat), sub, b.power_entity || b.soc_entity, mode === "idle" || mode === "full");
-    }
+      const sub = soc !== null ? `${Math.round(soc)} % · ${state}` : state;
+      return node(pos, html, b.name || t("battery"), fmt(w), sub, b.power_entity || b.soc_entity || b.charge_entity || b.discharge_entity, mode === "idle" || mode === "full");
+    };
+    if (L.battery) nodes += batteryNode(L.battery, c.battery || {}, m.bat, m.soc, m.reserve);
+    if (L.battery2) nodes += batteryNode(L.battery2, c.battery2 || {}, m.battery2.w, m.battery2.soc, m.battery2.reserve);
     // A consumer is drawn by HA Appliance Card when it is installed, as that
     // card draws it on its own page; otherwise by the drawings copied here.
     const acReady = typeof customElements !== "undefined" && !!customElements.get("ha-appliance-card");
@@ -680,7 +749,9 @@ class IllustratedEnergyFlowCard extends HTMLElement {
       nodes += consumerNode(p, cm, cm.key);
       p.children.forEach((q, j) => { nodes += consumerNode(q, cm.children[j], cm.children[j].key); });
     });
-    const types = m.consumers.flatMap((k) => [k.type, ...k.children.map((x) => x.type)]);
+    L.invConsumers.forEach((p, i) => { nodes += consumerNode(p, m.invConsumers[i], m.invConsumers[i].key); });
+    L.bat2Consumers.forEach((p, i) => { nodes += consumerNode(p, m.bat2Consumers[i], m.bat2Consumers[i].key); });
+    const types = [...m.consumers, ...m.invConsumers, ...m.bat2Consumers].flatMap((k) => [k.type, ...k.children.map((x) => x.type)]);
     if (!acReady && types.some((x) => x !== "generic" && x !== IE_PRINTER_TYPE) && !this._acWait && typeof customElements !== "undefined" && customElements.whenDefined) {
       this._acWait = true;
       customElements.whenDefined("ha-appliance-card").then(() => { this._sig = null; if (this._hass) this._render(); });
