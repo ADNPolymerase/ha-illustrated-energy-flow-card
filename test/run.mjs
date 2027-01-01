@@ -938,4 +938,13 @@ const draw = (config, states = base, lang = "en") => {
   check("editor: no count added to an old string", "count" in Editor.fromForm(Editor.toForm(of()), of()).solar.strings[0], false);
 }
 
+// ── Instantaneous water heater, drawn by HA Appliance Card from a power alone ─
+{
+  check("instant heater: offered in the editor", JSON.stringify(Editor.schema(hassOf({}), "en", Editor.toForm({ consumers: [{ entity: "sensor.heater", type: "generic" }] }))).includes('{"value":"instant_water_heater","label":"Instant water heater"}'), true);
+  const c = { consumers: [{ entity: "sensor.heater", type: "instant_water_heater", appliance: { instant_heater_layout: "small" } }] };
+  const m = Card.computeModel(hassOf({ "sensor.heater": S(21000) }), c).consumers[0];
+  check("instant heater: type and power kept", m.type + " " + m.w, "instant_water_heater 21000");
+  check("instant heater: its drawing survives the editor", Editor.fromForm(Editor.toForm(c), c).consumers[0].appliance.instant_heater_layout, "small");
+}
+
 report();

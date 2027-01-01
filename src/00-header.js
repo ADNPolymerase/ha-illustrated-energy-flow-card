@@ -3,7 +3,7 @@
 // panel, string by string or as a total.
 // https://github.com/ADNPolymerase/ha-illustrated-energy-flow-card
 
-const IE_VERSION = "0.9.0";
+const IE_VERSION = "0.9.1";
 const IE_TAG = "illustrated-energy-flow-card";
 const IE_EDITOR_TAG = "illustrated-energy-flow-card-editor";
 
@@ -35,7 +35,7 @@ const IE_LANGS = ["en", "fr", "de", "es", "it", "nl"];
 // works when that card is installed (it draws them); without it, the first
 // four are drawn here and every other one as a smart plug.
 const IE_BUILTIN_TYPES = ["generic", "ev_charger", "heat_pump", "water_heater"];
-const IE_CONSUMER_TYPES = [...IE_BUILTIN_TYPES, "printer", "washer", "dryer", "dishwasher", "fridge", "oven", "cooktop", "microwave", "kettle", "coffee", "printer_3d", "filament_dryer", "drying_rack", "screen", "network", "ups", "air_conditioner", "space_heater", "dehumidifier", "pool_pump", "spa", "robot", "canister_vacuum", "lamp", "christmas_tree", "camera"];
+const IE_CONSUMER_TYPES = [...IE_BUILTIN_TYPES, "instant_water_heater", "printer", "washer", "dryer", "dishwasher", "fridge", "oven", "cooktop", "microwave", "kettle", "coffee", "printer_3d", "filament_dryer", "drying_rack", "screen", "network", "ups", "air_conditioner", "space_heater", "dehumidifier", "pool_pump", "spa", "robot", "canister_vacuum", "lamp", "christmas_tree", "camera"];
 // Drawn by HA Printer Card (ADNPolymerase/ha-printer-card) when installed.
 const IE_PRINTER_TYPE = "printer";
 // Power above which a printer drawn from its plug alone is printing (W).
